@@ -1,0 +1,73 @@
+# Jalan Jalan: Empire of Chaos
+
+A Godot 4 action sandbox set in fictional Bandar Seri Bayu, Malaysia, in 1997.
+Ah Hock comes home to a struggling family kopitiam, a rusty Proton Saga,
+and RM237 in his pocket.
+
+Import `project.godot` in Godot and press **F5**. The project uses GDScript
+and the Compatibility renderer.
+
+| Input | Action |
+| --- | --- |
+| WASD or arrow keys | Walk or steer |
+| E or Enter | Interact, advance dialogue, or cross between districts at a road sign |
+| F | Enter or exit the Proton Saga |
+| Space | Punch on foot |
+| Shift | Dodge in your movement direction, or in the direction you face |
+| R | Collect takings at the business you are visiting |
+| U | Buy a displayed business upgrade |
+| Tab | Open the business ledger |
+| Escape | Pause or close the ledger |
+
+## Story and districts
+
+1. **The First Delivery.** Follow the gold arrow to Uncle Lim. Collect coffee
+   from Kak Salmah, clear the market lane, and take the coffee home for RM180.
+   Buy the RM120 awning to open the kopitiam for regular trading.
+2. **The Last Bus.** Talk to Uncle Lim again. Park near Bengkel Chan and ask for
+   the starter, then meet Azman at Bas Bayu within 18 seconds. The job pays
+   RM150 and can be retried at the workshop.
+3. **Kaset 97.** After reporting to Uncle Lim, meet Devi. Buy Kaset 97 for
+   RM280, get RM45 of cassette stock from Ravi at Pasar Bayu, and return to
+   Devi to open the shop.
+4. **The Megajaya lease.** Return to Uncle Lim for a port pass. Take the east
+   road to Pelabuhan Besar, speak to Azman at Koperasi Bayu, collect the signed
+   manifest from Ravi at Gudang 3, and show it to Elaine Tan. The co-op pays
+   RM220 and opens repeatable RM65 dock jobs. Kantin Dok becomes available for
+   RM180 after the lease hearing.
+
+Pekan Lama and Pelabuhan Besar have traffic and walkers. The Saga accelerates,
+coasts and slows when it hits a barrier or vehicle. Crossing the district road
+on foot leaves the Saga where you parked it. Follow the gold arrow to the next
+story destination.
+
+## Dockside Showdown
+
+After resolving the Megajaya lease, talk to Jabbar at the southeast sparring
+yard in Pelabuhan Besar. Four fighters take the yard together. The first win
+pays RM140. You can spar again after a win or a loss.
+
+Brawlers wind up for close punches, runners mark a line before they dash,
+and Jabbar guards before a wide swing. Dodge across a runner's line or out of
+Jabbar's circle. Jabbar is open to punches while he recovers. The dodge meter
+shows when Shift is ready again. Stepping out of the yard ends the round.
+
+## Business earnings
+
+Earnings accrue during active play. Press **Tab** to check each till, or visit
+the business and press **R** to collect. One upgrade per business becomes
+available after Uncle Lim grants port access.
+
+| Business | Base earnings | Till capacity | Upgrade |
+| --- | --- | --- | --- |
+| Kopitiam Lim | RM12 every 25 seconds | RM60 | Outdoor tables, RM75 |
+| Kaset 97 | RM20 every 30 seconds | RM100 | Neon sign, RM95 |
+| Kantin Dok | RM26 every 22 seconds | RM120 | Serving counter, RM100 |
+
+An upgrade adds RM8 per sale and RM40 to that business's till capacity.
+
+The game saves completed milestones, pending dock jobs, business takings,
+upgrades, and district and car location at checkpoints. If you quit during
+the timed run, you can load the starter again at Bengkel Chan. Earlier saves
+carry over. To replay from the beginning, remove `pekan_lama.cfg` from the
+project's Godot user data folder.
