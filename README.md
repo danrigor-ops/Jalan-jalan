@@ -62,6 +62,16 @@ and Jabbar guards before a wide swing. Dodge across a runner's line or out of
 Jabbar's circle. Jabbar is open to punches while he recovers. The dodge meter
 shows when Shift is ready again. Stepping out of the yard ends the round.
 
+## Sound and dialogue
+
+Each district has its own original music loop. Music fades between
+districts and softens while reading dialogue or a menu. The Saga's engine
+responds to speed, and separate cues signal ignition, collisions, punches,
+hits, blocks, dodges, and money received.
+
+The dialogue panels include portraits for Ah Hock, Uncle Lim, Kak Salmah,
+Devi, Azman, Mr Chan, Ravi, Elaine Tan, and Jabbar.
+
 ## Business earnings
 
 Earnings accrue during active play. Press **Tab** to check each till, or visit

@@ -2,6 +2,8 @@ extends Node2D
 
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
+const DialoguePortraits = preload("res://scripts/dialogue_portraits.gd")
+const GameAudio = preload("res://scripts/game_audio.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const NavigationMap = preload("res://scripts/navigation_map.gd")
 const StreetLife = preload("res://scripts/street_life.gd")
@@ -134,8 +136,10 @@ var paused := false
 var ledger_open := false
 var map_open := false
 var navigation := NavigationMap.new()
+var game_audio := GameAudio.new()
 
 func _ready() -> void:
+	add_child(game_audio)
 	bind("north", [KEY_W, KEY_UP])
 	bind("south", [KEY_S, KEY_DOWN])
 	bind("west", [KEY_A, KEY_LEFT])
@@ -205,7 +209,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		dodge()
 
 func _physics_process(dt: float) -> void:
-	if not title_open and not paused and not ledger_open and not map_open and dialog.is_empty():
+	var subdued := paused or ledger_open or map_open or not dialog.is_empty()
+	if not title_open and not subdued:
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
 		swing_time = maxf(0.0, swing_time - dt)
@@ -221,6 +226,7 @@ func _physics_process(dt: float) -> void:
 		elif not foes.is_empty():
 			update_foes(dt)
 		dodge_time = maxf(0.0, dodge_time - dt)
+	game_audio.update_mix(dt, district, not title_open, subdued, driving, car_velocity.length())
 	camera = camera.lerp(camera_target(), minf(1.0, dt * 10.0))
 	queue_redraw()
 
@@ -263,6 +269,7 @@ func dodge() -> void:
 	dodge_time = DODGE_DURATION
 	dodge_cooldown = DODGE_COOLDOWN
 	hit_time = 0.0
+	game_audio.play_effect(GameAudio.Effect.DODGE)
 
 func drive_car(move: Vector2, dt: float) -> void:
 	var acceleration := 1050.0 if move.is_zero_approx() else 820.0
@@ -280,6 +287,7 @@ func drive_car(move: Vector2, dt: float) -> void:
 		else:
 			if car_velocity.length() > 90.0 and bump_remaining <= 0.0:
 				bump_remaining = 0.35
+				game_audio.play_effect(GameAudio.Effect.BUMP)
 				show_notice("Bump! Watch the road.")
 			car_velocity -= car_velocity.project(axis)
 	p = car_p
@@ -300,6 +308,7 @@ func toggle_car() -> void:
 		if car_district == district and p.distance_to(car_p) <= 29.0:
 			driving = true
 			p = car_p
+			game_audio.play_effect(GameAudio.Effect.IGNITION)
 		return
 	for direction: Vector2 in [Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]:
 		var exit := car_p + direction * 23.0
@@ -362,7 +371,7 @@ func interact() -> void:
 		Job.RETURN_CRATE:
 			if p.distance_to(SHOP) < 26:
 				job = Job.BUY_AWNING
-				cash += DELIVERY_PAY
+				receive_cash(DELIVERY_PAY)
 				save_checkpoint()
 				say("UNCLE LIM", [
 					"Coffee! The regulars were about to stage a protest.",
@@ -403,7 +412,7 @@ func interact() -> void:
 					show_notice("The starter is in the Saga. Bring it closer.")
 					return
 				job = Job.REPORT_TO_LIM
-				cash += DEPOT_PAY
+				receive_cash(DEPOT_PAY)
 				save_checkpoint()
 				say("AZMAN", [
 					"You made it. Now the last bus can leave on time.",
@@ -488,7 +497,7 @@ func interact_at_port() -> void:
 		Job.PORT_OFFICE:
 			if p.distance_to(Port.OFFICE) < 26:
 				job = Job.PORT_STORY_DONE
-				cash += MANIFEST_PAY
+				receive_cash(MANIFEST_PAY)
 				save_checkpoint()
 				say("ELAINE TAN", [
 					"These loads were missing from my report. I'll put the lease on hold.",
@@ -526,11 +535,15 @@ func coop_shift() -> void:
 			say("AZMAN", ["Got a parts box at Gudang 3. RM%d to bring it here." % DOCK_SHIFT_PAY])
 		DockShift.RETURN:
 			dock_shift = DockShift.IDLE
-			cash += DOCK_SHIFT_PAY
+			receive_cash(DOCK_SHIFT_PAY)
 			save_checkpoint()
 			say("AZMAN", ["That's RM%d. Come back anytime for another shift." % DOCK_SHIFT_PAY])
 		_:
 			say("AZMAN", ["Ravi is waiting at Gudang 3."])
+
+func receive_cash(amount: int) -> void:
+	cash += amount
+	game_audio.play_effect(GameAudio.Effect.CASH)
 
 func spend(price: int) -> bool:
 	if cash < price:
@@ -570,7 +583,7 @@ func collect_register() -> void:
 		show_notice("No takings to collect here yet.")
 		return
 	show_notice("Collected RM%d." % till.cash)
-	cash += till.cash
+	receive_cash(till.cash)
 	till.cash = 0
 	save_checkpoint()
 
@@ -620,7 +633,7 @@ func finish_dock_brawl(victory: bool) -> void:
 		say("JABBAR", ["Take a breather. Talk to me when you want another round."])
 	elif not dock_brawl_won:
 		dock_brawl_won = true
-		cash += DOCK_BRAWL_PAY
+		receive_cash(DOCK_BRAWL_PAY)
 		save_checkpoint()
 		say("JABBAR", ["Good round, Ah Hock. That's RM%d from the crew." % DOCK_BRAWL_PAY])
 	else:
@@ -640,6 +653,7 @@ func attack() -> void:
 	attack_direction = facing
 	swing_time = 0.27
 	hit_time = 0.15
+	var effect := GameAudio.Effect.PUNCH
 	for index in range(foes.size() - 1, -1, -1):
 		var foe := foes[index]
 		var offset := foe.pos - p
@@ -647,7 +661,10 @@ func attack() -> void:
 			continue
 		if foe.guarding():
 			foe.guard_flash = 0.19
+			if effect == GameAudio.Effect.PUNCH:
+				effect = GameAudio.Effect.GUARD
 			continue
+		effect = GameAudio.Effect.IMPACT
 		foe.hp -= 1
 		if foe.hp <= 0:
 			foes.remove_at(index)
@@ -656,6 +673,7 @@ func attack() -> void:
 		foe.phase = Fighter.Phase.RECOVER
 		foe.phase_time = maxf(0.34, foe.phase_time)
 		foe.pos = slide(foe.pos, offset.normalized() * (8.0 if foe.kind == Fighter.Kind.HEAVY else 13.0), 5.0)
+	game_audio.play_effect(effect)
 	if not foes.is_empty():
 		return
 	if dock_brawl_active:
@@ -730,6 +748,7 @@ func take_hit(foe: Fighter) -> bool:
 	if driving or dodge_time > 0.0 or invulnerable_time > 0.0:
 		return false
 	health -= foe.damage
+	game_audio.play_effect(GameAudio.Effect.IMPACT)
 	invulnerable_time = 0.64
 	step_on_foot(foe.pos.direction_to(p) * (19.0 if foe.kind == Fighter.Kind.HEAVY else 12.0))
 	if health > 0:
@@ -1098,15 +1117,24 @@ func draw_interface() -> void:
 	if notice_time > 0.0:
 		prompt = notice
 	if not dialog.is_empty():
-		panel(Rect2(12, 204, 456, 58))
-		label(Vector2(24, 221), speaker, 10, GOLD)
-		label(Vector2(24, 239), dialog[0], 12)
-		label(Vector2(393, 254), "E  Continue", 9, MINT)
+		draw_dialogue()
 	elif not prompt.is_empty():
 		var width := ThemeDB.fallback_font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var left := floorf((VIEW.x - width) / 2.0)
 		panel(Rect2(left - 9, 239, width + 18, 21))
 		label(Vector2(left, 253), prompt, 11)
+
+func draw_dialogue() -> void:
+	panel(Rect2(12, 193, 456, 69))
+	var text_x := 23
+	if DialoguePortraits.has_portrait(speaker):
+		DialoguePortraits.draw_face(self, speaker, Rect2(22, 202, 50, 50))
+		text_x = 84
+	DialoguePortraits.draw_face(self, "AH HOCK", Rect2(407, 202, 50, 50), true)
+	label(Vector2(text_x, 210), speaker, 10, GOLD)
+	var paragraph := DialoguePortraits.make_paragraph(dialog[0], 393 - text_x)
+	paragraph.draw(get_canvas_item(), Vector2(text_x, 214), CREAM)
+	label(Vector2(338, 252), "E  Continue", 9, MINT)
 
 func district_label(place: District) -> String:
 	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
