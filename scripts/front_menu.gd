@@ -1,6 +1,8 @@
 extends RefCounted
 
 const BACKDROP = preload("res://assets/title/pekan_lama_title.webp")
+const LOGO = preload("res://assets/title/jalan_jalan_logo.png")
+const LOGO_ORIGIN := Vector2(30, 48)
 const VIEW := Vector2(480, 270)
 const INK := Color("#17262e")
 const PAPER := Color("#fff0cf")
@@ -8,13 +10,6 @@ const GOLD := Color("#fac97d")
 const MINT := Color("#a1d5b5")
 const BUTTONS := [Rect2(32, 166, 156, 26), Rect2(32, 197, 156, 26)]
 const CONTROLS_BACK := Rect2(43, 215, 125, 25)
-const WORDMARK := [
-	["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
-	["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-	["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-	["10001", "11001", "11001", "10101", "10011", "10011", "10001"]
-]
-const WORD := [0, 1, 2, 1, 3]
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
 	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Punch / dodge"],
@@ -66,26 +61,13 @@ func paint(canvas: Node2D, has_save: bool) -> void:
 
 	type(canvas, Vector2(33, 36), "BANDAR SERI BAYU / 1997", 10, MINT)
 	canvas.draw_rect(Rect2(32, 43, 147, 1), GOLD)
-	word(canvas, Vector2(32, 52), PAPER)
-	word(canvas, Vector2(49, 97), GOLD)
-	type(canvas, Vector2(33, 150), "E M P I R E   O F   C H A O S", 11, PAPER)
+	canvas.draw_texture(LOGO, LOGO_ORIGIN)
 	button(canvas, BUTTONS[0], "Continue" if has_save else "Start game", selected == 0)
 	button(canvas, BUTTONS[1], "Controls", selected == 1)
 	type(canvas, Vector2(33, 247), "W / S  Select      Enter  Confirm", 9, PAPER)
 
 	if controls:
 		paint_controls(canvas)
-
-static func word(canvas: Node2D, origin: Vector2, color: Color) -> void:
-	const PIXEL := 5
-	for index in WORD.size():
-		var glyph: Array = WORDMARK[WORD[index]]
-		for y in glyph.size():
-			for x in 5:
-				if glyph[y][x] == "1":
-					var at := origin + Vector2(index * 30 + x * PIXEL, y * PIXEL)
-					canvas.draw_rect(Rect2(at + Vector2(2, 3), Vector2.ONE * PIXEL), INK)
-					canvas.draw_rect(Rect2(at, Vector2.ONE * PIXEL), color)
 
 static func button(canvas: Node2D, area: Rect2, caption: String, active: bool) -> void:
 	canvas.draw_rect(area, GOLD if active else INK)
