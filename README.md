@@ -5,7 +5,13 @@ Ah Hock comes home to a struggling family kopitiam, a rusty Proton Saga,
 and RM237 in his pocket.
 
 Import `project.godot` in Godot and press **F5**. The project uses GDScript
-and the Compatibility renderer.
+and the Compatibility renderer. The title screen shows **Start game** on
+a fresh save and **Continue** once a checkpoint exists. Use W/S, the arrow
+keys, or the mouse to select a menu item.
+
+Ah Hock's world sprite has directional idle, walking, punch, and dodge
+poses, plus a hit reaction. These use the existing movement and combat
+controls below.
 
 | Input | Action |
 | --- | --- |

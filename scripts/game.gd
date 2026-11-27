@@ -3,6 +3,8 @@ extends Node2D
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
 const DialoguePortraits = preload("res://scripts/dialogue_portraits.gd")
+const FrontMenu = preload("res://scripts/front_menu.gd")
+const AhHockSprite = preload("res://scripts/ah_hock_sprite.gd")
 const Terms = preload("res://scripts/terms_of_trade.gd")
 const GameAudio = preload("res://scripts/game_audio.gd")
 const Fighter = preload("res://scripts/fighter.gd")
@@ -133,6 +135,7 @@ var attack_direction := Vector2.DOWN
 var hit_time := 0.0
 var swing_time := 0.0
 var invulnerable_time := 0.0
+var hurt_time := 0.0
 var stride := 0.0
 var clock := 0.0
 var notice := ""
@@ -140,6 +143,7 @@ var notice_time := 0.0
 var dialog: Array[String] = []
 var speaker := ""
 var title_open := true
+var front_menu := FrontMenu.new()
 var paused := false
 var ledger_open := false
 var map_open := false
@@ -174,11 +178,16 @@ func bind(action: String, keys: Array) -> void:
 		input.physical_keycode = key
 		InputMap.action_add_event(action, input)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if title_open and (event is InputEventMouseMotion or event is InputEventMouseButton):
+		if front_menu.point(event):
+			title_open = false
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_echo() or not event.is_pressed():
 		return
 	if title_open:
-		if event.is_action("interact") or event.is_action("attack"):
+		if front_menu.key(event):
 			title_open = false
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
@@ -233,6 +242,7 @@ func _physics_process(dt: float) -> void:
 		hit_time = maxf(0.0, hit_time - dt)
 		swing_time = maxf(0.0, swing_time - dt)
 		invulnerable_time = maxf(0.0, invulnerable_time - dt)
+		hurt_time = maxf(0.0, hurt_time - dt)
 		notice_time = maxf(0.0, notice_time - dt)
 		bump_remaining = maxf(0.0, bump_remaining - dt)
 		dodge_cooldown = maxf(0.0, dodge_cooldown - dt)
@@ -721,6 +731,7 @@ func finish_dock_brawl(victory: bool) -> void:
 func reset_fight_controls() -> void:
 	health = MAX_HEALTH
 	invulnerable_time = 0.0
+	hurt_time = 0.0
 	dodge_time = 0.0
 	dodge_cooldown = 0.0
 	swing_time = 0.0
@@ -829,6 +840,7 @@ func take_hit(foe: Fighter) -> bool:
 	health -= foe.damage
 	game_audio.play_effect(GameAudio.Effect.IMPACT)
 	invulnerable_time = 0.64
+	hurt_time = 0.14
 	step_on_foot(foe.pos.direction_to(p) * (19.0 if foe.kind == Fighter.Kind.HEAVY else 12.0))
 	if health > 0:
 		return false
@@ -991,6 +1003,9 @@ func objective_position() -> Vector2:
 			return SHOP
 
 func _draw() -> void:
+	if title_open:
+		front_menu.paint(self, job >= Job.BUY_AWNING)
+		return
 	var origin := camera.round()
 	draw_set_transform(-origin)
 	if district == District.TOWN:
@@ -1012,9 +1027,7 @@ func _draw() -> void:
 	draw_interface()
 	if minimap_visible():
 		draw_minimap()
-	if title_open:
-		draw_title()
-	elif trade_decision_open and dialog.is_empty():
+	if trade_decision_open and dialog.is_empty():
 		draw_trade_decision()
 	elif map_open:
 		draw_full_map()
@@ -1075,15 +1088,7 @@ func draw_world_actors(origin: Vector2) -> void:
 				var walker: Dictionary = actor.walker
 				Town.person(self, point, walker.color, walker.direction, walker.stride)
 			"player":
-				if dodge_time > 0.0:
-					var end := point - dodge_direction * 18.0
-					draw_line(end, point - Vector2(0, 3), Color("#a3dbc2b4"), 3)
-					Town.person(self, point, MINT, dodge_direction, 0.9)
-				elif invulnerable_time <= 0.0 or int(clock * 19) % 2 == 0:
-					Town.person(self, point, Color("#71ad8e"), facing, stride)
-				if hit_time > 0.0:
-					var start := attack_direction.angle() - 1.15
-					draw_arc(point - Vector2(0, 8), 18, start, start + 2.3, 12, CREAM, 2)
+				draw_ah_hock(point, origin)
 			"foe":
 				var foe: Fighter = actor.foe
 				var shirt: Color = CREAM if foe.hit_flash > 0.0 else foe.style.color
@@ -1098,6 +1103,21 @@ func draw_world_actors(origin: Vector2) -> void:
 					label(point - Vector2(15, 29), "GUARD", 8, GOLD)
 			"npc":
 				Town.person(self, point, actor.color, Vector2.DOWN)
+
+func draw_ah_hock(point: Vector2, origin: Vector2) -> void:
+	if dodge_time > 0.0:
+		var end := point - dodge_direction * 18.0
+		draw_line(end, point - Vector2(0, 3), Color("#a3dbc2b4"), 3)
+		AhHockSprite.paint(self, point, origin, dodge_direction, stride, AhHockSprite.Action.DODGE)
+	elif hurt_time > 0.0:
+		AhHockSprite.paint(self, point, origin, facing, stride, AhHockSprite.Action.HURT)
+	elif invulnerable_time <= 0.0 or int(clock * 19) % 2 == 0:
+		var direction := attack_direction if hit_time > 0.0 else facing
+		var action := AhHockSprite.Action.PUNCH if hit_time > 0.0 else AhHockSprite.Action.MOVE
+		AhHockSprite.paint(self, point, origin, direction, stride, action)
+	if hit_time > 0.0:
+		var start := attack_direction.angle() - 1.15
+		draw_arc(point - Vector2(0, 8), 18, start, start + 2.3, 12, CREAM, 2)
 
 func draw_attack_tell(foe: Fighter) -> void:
 	if foe.phase != Fighter.Phase.WINDUP:
@@ -1345,17 +1365,6 @@ func ledger_row(y: int, business: String, status: String) -> void:
 
 func till_summary(till: Till) -> String:
 	return "RM%d/%d in till  ·  RM%d every %ds" % [till.cash, till.capacity, till.sale, int(till.interval)]
-
-func draw_title() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229ba"))
-	panel(Rect2(36, 35, 408, 200))
-	draw_rect(Rect2(36, 35, 4, 200), GOLD)
-	label(Vector2(56, 63), "BANDAR SERI BAYU  /  1997", 11, MINT)
-	label(Vector2(55, 110), "JALAN JALAN", 45, CREAM)
-	label(Vector2(58, 137), "EMPIRE OF CHAOS", 19, GOLD)
-	label(Vector2(58, 166), "Pekan Lama / Pelabuhan Besar", 13)
-	label(Vector2(58, 196), "ENTER or SPACE   %s" % ("Continue" if job >= Job.BUY_AWNING else "Start"), 13, GOLD)
-	label(Vector2(58, 217), "WASD / ARROWS   MOVE    E   TALK    F   DRIVE    SPACE   PUNCH    SHIFT   DODGE", 8, MINT)
 
 func panel(rect: Rect2) -> void:
 	draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size), Color("#141b229a"))
