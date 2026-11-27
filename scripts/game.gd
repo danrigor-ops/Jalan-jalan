@@ -1,0 +1,1140 @@
+extends Node2D
+
+const Town = preload("res://scripts/pekan_lama.gd")
+const Port = preload("res://scripts/pelabuhan_besar.gd")
+const Fighter = preload("res://scripts/fighter.gd")
+const StreetLife = preload("res://scripts/street_life.gd")
+const AWAY := Vector2(-999, -999)
+const VIEW := Vector2(480, 270)
+const SHOP := Town.SHOP
+const MARKET := Town.MARKET
+const SAVE_PATH := "user://pekan_lama.cfg"
+const DELIVERY_PAY := 180
+const AWNING_PRICE := 120
+const DEPOT_PAY := 150
+const ROUTE_LIMIT := 18.0
+const KASET_PRICE := 280
+const TAPES_PRICE := 45
+const MANIFEST_PAY := 220
+const CANTEEN_PRICE := 180
+const DOCK_SHIFT_PAY := 65
+const MAX_HEALTH := 5
+const DODGE_DURATION := 0.18
+const DODGE_COOLDOWN := 0.66
+const DODGE_SPEED := 245.0
+const DOCK_BRAWL_PAY := 140
+const CREAM := Color("#fff1ce")
+const GOLD := Color("#f3ca78")
+const DARK := Color("#1e2830")
+const MINT := Color("#89c9a4")
+
+# Preserve milestone IDs from earlier saves, including opening Kaset 97 at 13.
+enum Job {
+	MEET_LIM, VISIT_MARKET, STREET_BRAWL, RETURN_CRATE, BUY_AWNING, AWNING_READY,
+	VISIT_WORKSHOP, RUN_TO_DEPOT, REPORT_TO_LIM, LAST_BUS_DONE,
+	BUY_KASET, BUY_TAPES, OPEN_KASET, COMPLETE,
+	PORT_CONTACT, PORT_MANIFEST, PORT_OFFICE, PORT_STORY_DONE
+}
+enum District { TOWN, PORT }
+enum DockShift { IDLE, COLLECT, RETURN }
+const OBJECTIVES := [
+	"Speak to Uncle Lim at the kopitiam",
+	"Collect the coffee at Gerai Salmah",
+	"Clear the market lane",
+	"Deliver the coffee to Uncle Lim",
+	"Fit the new awning at the kopitiam",
+	"Ask Uncle Lim about the bus depot",
+	"Take the Saga to Bengkel Chan",
+	"Deliver the part to Azman at Bas Bayu",
+	"Tell Uncle Lim the bus is running",
+	"Meet Devi at Kaset 97",
+	"Buy Kaset 97 from Devi",
+	"Pick up cassette stock at Pasar Bayu",
+	"Bring the stock back to Kaset 97",
+	"Ask Uncle Lim about the Megajaya notice",
+	"Meet Azman at Koperasi Bayu",
+	"Find Ravi and the manifest at Gudang 3",
+	"Show Elaine the manifest at the port office",
+	"Explore Bandar Seri Bayu"
+]
+
+class Till:
+	var cash := 0
+	var elapsed := 0.0
+	var interval: float
+	var sale: int
+	var capacity: int
+	var upgrade_price: int
+	var upgrade_name: String
+	var level := 0
+
+	func _init(sale_interval: float, sale_value: int, maximum: int, price: int, item: String) -> void:
+		interval = sale_interval
+		sale = sale_value
+		capacity = maximum
+		upgrade_price = price
+		upgrade_name = item
+
+	func earn_upgrade() -> void:
+		level = 1
+		sale += 8
+		capacity += 40
+
+	func tick(dt: float) -> bool:
+		if cash >= capacity:
+			return false
+		elapsed += dt
+		if elapsed < interval:
+			return false
+		elapsed -= interval
+		cash = mini(capacity, cash + sale)
+		return true
+
+var job := Job.MEET_LIM
+var cash := 237
+var kopitiam_till := Till.new(25.0, 12, 60, 75, "Outdoor tables")
+var kaset_till := Till.new(30.0, 20, 100, 95, "Neon sign")
+var canteen_till := Till.new(22.0, 26, 120, 100, "Serving counter")
+var canteen_owned := false
+var dock_shift := DockShift.IDLE
+var district := District.TOWN
+var car_district := District.TOWN
+var town_life := StreetLife.new(false)
+var port_life := StreetLife.new(true)
+var car_velocity := Vector2.ZERO
+var bump_remaining := 0.0
+var route_remaining := 0.0
+var health := MAX_HEALTH
+var p := Vector2(237, 187)
+var facing := Vector2.DOWN
+var car_p := Town.DRIVEWAY
+var car_angle := 0.0
+var driving := false
+var camera := Vector2.ZERO
+var foes: Array[Fighter] = []
+var dock_brawl_active := false
+var dock_brawl_won := false
+var dodge_time := 0.0
+var dodge_cooldown := 0.0
+var dodge_direction := Vector2.DOWN
+var attack_direction := Vector2.DOWN
+var hit_time := 0.0
+var swing_time := 0.0
+var invulnerable_time := 0.0
+var stride := 0.0
+var clock := 0.0
+var notice := ""
+var notice_time := 0.0
+var dialog: Array[String] = []
+var speaker := ""
+var title_open := true
+var paused := false
+var ledger_open := false
+
+func _ready() -> void:
+	bind("north", [KEY_W, KEY_UP])
+	bind("south", [KEY_S, KEY_DOWN])
+	bind("west", [KEY_A, KEY_LEFT])
+	bind("east", [KEY_D, KEY_RIGHT])
+	bind("interact", [KEY_E, KEY_ENTER])
+	bind("vehicle", [KEY_F])
+	bind("attack", [KEY_SPACE])
+	bind("dodge", [KEY_SHIFT])
+	bind("collect", [KEY_R])
+	bind("ledger", [KEY_TAB])
+	bind("upgrade", [KEY_U])
+	load_checkpoint()
+	camera = camera_target()
+
+func bind(action: String, keys: Array) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	for key: int in keys:
+		var input := InputEventKey.new()
+		input.physical_keycode = key
+		InputMap.action_add_event(action, input)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_echo() or not event.is_pressed():
+		return
+	if title_open:
+		if event.is_action("interact") or event.is_action("attack"):
+			title_open = false
+		return
+	if event is InputEventKey and event.keycode == KEY_ESCAPE:
+		if ledger_open:
+			ledger_open = false
+		else:
+			paused = not paused
+		return
+	if paused:
+		return
+	if event.is_action("ledger") and dialog.is_empty():
+		ledger_open = not ledger_open
+		return
+	if ledger_open:
+		return
+	if not dialog.is_empty():
+		if event.is_action("interact"):
+			dialog.pop_front()
+		return
+	if event.is_action("interact"):
+		interact()
+	elif event.is_action("vehicle"):
+		toggle_car()
+	elif event.is_action("collect"):
+		collect_register()
+	elif event.is_action("upgrade"):
+		upgrade_business()
+	elif event.is_action("attack") and not driving:
+		attack()
+	elif event.is_action("dodge") and not driving:
+		dodge()
+
+func _physics_process(dt: float) -> void:
+	if not title_open and not paused and not ledger_open and dialog.is_empty():
+		clock += dt
+		hit_time = maxf(0.0, hit_time - dt)
+		swing_time = maxf(0.0, swing_time - dt)
+		invulnerable_time = maxf(0.0, invulnerable_time - dt)
+		notice_time = maxf(0.0, notice_time - dt)
+		bump_remaining = maxf(0.0, bump_remaining - dt)
+		dodge_cooldown = maxf(0.0, dodge_cooldown - dt)
+		current_life().tick(dt, car_p if car_district == district else AWAY, p)
+		move_player(dt)
+		tick_business(dt)
+		if dock_brawl_active and not Port.SPARRING_YARD.grow(16.0).has_point(p):
+			finish_dock_brawl(false)
+		elif not foes.is_empty():
+			update_foes(dt)
+		dodge_time = maxf(0.0, dodge_time - dt)
+	camera = camera.lerp(camera_target(), minf(1.0, dt * 10.0))
+	queue_redraw()
+
+func current_life() -> StreetLife:
+	return town_life if district == District.TOWN else port_life
+
+func open_at(position: Vector2, radius: float) -> bool:
+	return Town.open_at(position, radius) if district == District.TOWN else Port.open_at(position, radius)
+
+func movement_input() -> Vector2:
+	return Input.get_vector("west", "east", "north", "south")
+
+func move_player(dt: float) -> void:
+	var move := movement_input()
+	if driving:
+		drive_car(move, dt)
+		return
+	if dodge_time > 0.0:
+		step_on_foot(dodge_direction * DODGE_SPEED * minf(dt, dodge_time))
+		return
+	if move.is_zero_approx():
+		stride = 0.0
+		return
+	facing = move.normalized()
+	step_on_foot(move * 96.0 * dt)
+	stride += dt * 18.0
+
+func step_on_foot(step: Vector2) -> void:
+	var next := slide(p, step, 5.0)
+	if car_district == district and next.distance_to(car_p) < 16.0 and next.distance_to(car_p) < p.distance_to(car_p):
+		return
+	p = next
+
+func dodge() -> void:
+	if dodge_cooldown > 0.0:
+		return
+	var move := movement_input()
+	dodge_direction = facing if move.is_zero_approx() else move.normalized()
+	facing = dodge_direction
+	dodge_time = DODGE_DURATION
+	dodge_cooldown = DODGE_COOLDOWN
+	hit_time = 0.0
+
+func drive_car(move: Vector2, dt: float) -> void:
+	var acceleration := 1050.0 if move.is_zero_approx() else 820.0
+	car_velocity = car_velocity.move_toward(move * 220.0, acceleration * dt)
+	if car_velocity.length_squared() > 4.0:
+		car_angle = lerp_angle(car_angle, car_velocity.angle(), minf(1.0, dt * 13.0))
+	var step := car_velocity * dt
+	for axis in [Vector2.RIGHT, Vector2.DOWN]:
+		var movement := step.project(axis)
+		if movement.is_zero_approx():
+			continue
+		var next := car_p + movement
+		if open_at(next, 13.0) and not current_life().blocks(car_p, next, true):
+			car_p = next
+		else:
+			if car_velocity.length() > 90.0 and bump_remaining <= 0.0:
+				bump_remaining = 0.35
+				show_notice("Bump! Watch the road.")
+			car_velocity -= car_velocity.project(axis)
+	p = car_p
+
+func slide(position: Vector2, step: Vector2, radius: float) -> Vector2:
+	var horizontal := position + Vector2(step.x, 0)
+	if open_at(horizontal, radius):
+		position = horizontal
+	var vertical := position + Vector2(0, step.y)
+	if open_at(vertical, radius):
+		position = vertical
+	return position
+
+func toggle_car() -> void:
+	if dock_brawl_active or dodge_time > 0.0:
+		return
+	if not driving:
+		if car_district == district and p.distance_to(car_p) <= 29.0:
+			driving = true
+			p = car_p
+		return
+	for direction: Vector2 in [Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]:
+		var exit := car_p + direction * 23.0
+		if open_at(exit, 6.0) and not current_life().blocks(car_p, exit, false):
+			p = exit
+			driving = false
+			car_velocity = Vector2.ZERO
+			return
+	show_notice("No room to get out here.")
+
+func at_gate() -> bool:
+	return p.distance_to(Town.GATE if district == District.TOWN else Port.GATE) < 30.0
+
+func cross_gate() -> void:
+	if district == District.TOWN:
+		if job < Job.PORT_CONTACT:
+			show_notice("Port access is closed. Follow the story to get a pass.")
+			return
+		district = District.PORT
+		p = Port.GATE + Vector2(40, 0)
+	else:
+		district = District.TOWN
+		p = Town.GATE - Vector2(40, 0)
+	if driving:
+		car_district = district
+		car_p = p
+		car_velocity = Vector2.ZERO
+	camera = camera_target()
+	save_checkpoint()
+
+func interact() -> void:
+	if dock_brawl_active or dodge_time > 0.0:
+		return
+	if at_gate():
+		cross_gate()
+		return
+	if driving:
+		show_notice("Press F to get out first.")
+		return
+	if district == District.PORT:
+		interact_at_port()
+		return
+	match job:
+		Job.MEET_LIM:
+			if p.distance_to(SHOP) < 26:
+				job = Job.VISIT_MARKET
+				say("UNCLE LIM", [
+					"Ah Hock. You came home. That's enough already.",
+					"Salmah kept our coffee sack at the market.",
+					"Take the Saga. The key still gets stuck."
+				])
+		Job.VISIT_MARKET:
+			if p.distance_to(MARKET) < 26:
+				job = Job.STREET_BRAWL
+				start_brawl()
+				say("KAK SALMAH", [
+					"Your coffee's here. So are three men blocking my lane.",
+					"Press Shift to dodge when they wind up. Then come back for the sack."
+				])
+		Job.RETURN_CRATE:
+			if p.distance_to(SHOP) < 26:
+				job = Job.BUY_AWNING
+				cash += DELIVERY_PAY
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"Coffee! The regulars were about to stage a protest.",
+					"Here's RM180 for the delivery. Want to fix the awning?",
+					"RM120 gets us one that doesn't rain on the customers."
+				])
+		Job.BUY_AWNING:
+			if p.distance_to(SHOP) < 26:
+				cash -= AWNING_PRICE
+				job = Job.AWNING_READY
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"Look at that. We can serve kopi in the rain again.",
+					"Azman called from the bus depot. Come see me when you’re ready."
+				])
+		Job.AWNING_READY:
+			if p.distance_to(SHOP) < 26:
+				job = Job.VISIT_WORKSHOP
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"Azman's bus needs a starter. He's holding the last trip.",
+					"Pick it up at Bengkel Chan. Park the Saga nearby."
+				])
+		Job.VISIT_WORKSHOP:
+			if p.distance_to(Town.WORKSHOP) < 26:
+				if car_p.distance_to(Town.WORKSHOP) > 58:
+					show_notice("Bring the Saga closer to Bengkel Chan.")
+					return
+				job = Job.RUN_TO_DEPOT
+				route_remaining = ROUTE_LIMIT
+				say("MR CHAN", [
+					"I've put the starter in your Saga. Azman's about to close.",
+					"Cross the main road, then take the middle street south."
+				])
+		Job.RUN_TO_DEPOT:
+			if p.distance_to(Town.DEPOT) < 26:
+				if car_p.distance_to(Town.DEPOT) > 58:
+					show_notice("The starter is in the Saga. Bring it closer.")
+					return
+				job = Job.REPORT_TO_LIM
+				cash += DEPOT_PAY
+				save_checkpoint()
+				say("AZMAN", [
+					"You made it. Now the last bus can leave on time.",
+					"Here's RM150. Tell Uncle Lim I'll drop by for kopi tomorrow."
+				])
+		Job.REPORT_TO_LIM:
+			if p.distance_to(SHOP) < 26:
+				job = Job.LAST_BUS_DONE
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"People can get home tonight. That's a good day's work.",
+					"Devi wants to reopen Kaset 97. Go see what she has in mind."
+				])
+		Job.LAST_BUS_DONE:
+			if p.distance_to(Town.KASET) < 26:
+				job = Job.BUY_KASET
+				save_checkpoint()
+				say("DEVI", [
+					"For RM%d, you can buy the shop. I'll run the counter." % KASET_PRICE,
+					"Proper stock first, though. Ravi has a box at Pasar Bayu."
+				])
+		Job.BUY_KASET:
+			if p.distance_to(Town.KASET) < 26:
+				if not spend(KASET_PRICE):
+					return
+				job = Job.BUY_TAPES
+				save_checkpoint()
+				say("DEVI", [
+					"Keys are yours. Ravi's by the loading side of Pasar Bayu.",
+					"Bring back that first box and we can open today."
+				])
+		Job.BUY_TAPES:
+			if p.distance_to(Town.TAPE_SUPPLIER) < 26:
+				if not spend(TAPES_PRICE):
+					return
+				job = Job.OPEN_KASET
+				save_checkpoint()
+				say("RAVI", ["Half's slow rock. The other half is whatever my cousin recorded."])
+		Job.OPEN_KASET:
+			if p.distance_to(Town.KASET) < 26:
+				job = Job.COMPLETE
+				save_checkpoint()
+				say("DEVI", [
+					"Stock's on the shelves. Kaset 97 is back in business.",
+					"Uncle Lim asked for you. Something about Megajaya."
+				])
+		Job.COMPLETE:
+			if p.distance_to(SHOP) < 26:
+				job = Job.PORT_CONTACT
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"Megajaya wants the port's last independent loading slot.",
+					"If they get it, the market and our shop pay their rates.",
+					"Take this pass east to the port. Azman is at the co-op."
+				])
+		_:
+			if p.distance_to(SHOP) < 26:
+				say("UNCLE LIM", ["I'll keep the kettle on."])
+			elif job >= Job.COMPLETE and p.distance_to(Town.KASET) < 26:
+				say("DEVI", ["The first customer's already asking for a discount."])
+
+func interact_at_port() -> void:
+	var at_coop := p.distance_to(Port.COOP) < 26
+	var at_warehouse := p.distance_to(Port.WAREHOUSE) < 26
+	match job:
+		Job.PORT_CONTACT:
+			if at_coop:
+				job = Job.PORT_MANIFEST
+				save_checkpoint()
+				say("AZMAN", [
+					"Megajaya says this berth sat empty all month.",
+					"Ravi has the signed loading sheets at Gudang 3. Find him."
+				])
+		Job.PORT_MANIFEST:
+			if at_warehouse:
+				job = Job.PORT_OFFICE
+				save_checkpoint()
+				say("RAVI", [
+					"Three weeks of loading sheets, signed by the weigh clerk.",
+					"Take the original to Elaine Tan before she signs the lease."
+				])
+		Job.PORT_OFFICE:
+			if p.distance_to(Port.OFFICE) < 26:
+				job = Job.PORT_STORY_DONE
+				cash += MANIFEST_PAY
+				save_checkpoint()
+				say("ELAINE TAN", [
+					"These loads were missing from my report. I'll put the lease on hold.",
+					"The co-op left RM%d for bringing the record in." % MANIFEST_PAY,
+					"Ask Azman for work, or find Jabbar at the southeast sparring yard."
+				])
+		Job.PORT_STORY_DONE:
+			if p.distance_to(Port.JABBAR) < 27:
+				start_dock_brawl()
+			elif p.distance_to(Port.CANTEEN) < 26:
+				buy_canteen()
+			elif at_coop:
+				coop_shift()
+			elif at_warehouse and dock_shift == DockShift.COLLECT:
+				dock_shift = DockShift.RETURN
+				save_checkpoint()
+				say("RAVI", ["Here's the parts box. Azman needs it at the co-op."])
+
+func buy_canteen() -> void:
+	if canteen_owned:
+		say("CANTEEN COOK", ["The first shift cleaned out the curry puffs."])
+	elif spend(CANTEEN_PRICE):
+		canteen_owned = true
+		save_checkpoint()
+		say("CANTEEN COOK", [
+			"The keys are yours. I'll keep serving the dock crews.",
+			"Check the ledger for takings, or press U here to fit a serving counter."
+		])
+
+func coop_shift() -> void:
+	match dock_shift:
+		DockShift.IDLE:
+			dock_shift = DockShift.COLLECT
+			save_checkpoint()
+			say("AZMAN", ["Got a parts box at Gudang 3. RM%d to bring it here." % DOCK_SHIFT_PAY])
+		DockShift.RETURN:
+			dock_shift = DockShift.IDLE
+			cash += DOCK_SHIFT_PAY
+			save_checkpoint()
+			say("AZMAN", ["That's RM%d. Come back anytime for another shift." % DOCK_SHIFT_PAY])
+		_:
+			say("AZMAN", ["Ravi is waiting at Gudang 3."])
+
+func spend(price: int) -> bool:
+	if cash < price:
+		show_notice("You need RM%d more. Collect takings or take a job." % (price - cash))
+		return false
+	cash -= price
+	return true
+
+func tick_business(dt: float) -> void:
+	if job == Job.RUN_TO_DEPOT:
+		route_remaining -= dt
+		if route_remaining <= 0.0:
+			job = Job.VISIT_WORKSHOP
+			show_notice("Depot closed. Return to Bengkel Chan to retry.")
+	var kopitiam_sale := job >= Job.AWNING_READY and kopitiam_till.tick(dt)
+	var kaset_sale := job >= Job.COMPLETE and kaset_till.tick(dt)
+	var canteen_sale := canteen_owned and canteen_till.tick(dt)
+	if kopitiam_sale or kaset_sale or canteen_sale:
+		save_checkpoint()
+
+func nearby_till() -> Till:
+	if driving:
+		return null
+	if district == District.PORT:
+		return canteen_till if canteen_owned and p.distance_to(Port.CANTEEN) < 26 else null
+	if job >= Job.AWNING_READY and p.distance_to(SHOP) < 26:
+		return kopitiam_till
+	if job >= Job.COMPLETE and p.distance_to(Town.KASET) < 26:
+		return kaset_till
+	return null
+
+func collect_register() -> void:
+	var till := nearby_till()
+	if till == null:
+		return
+	if till.cash == 0:
+		show_notice("No takings to collect here yet.")
+		return
+	show_notice("Collected RM%d." % till.cash)
+	cash += till.cash
+	till.cash = 0
+	save_checkpoint()
+
+func upgrade_business() -> void:
+	var till := nearby_till()
+	if till == null or job < Job.PORT_CONTACT:
+		return
+	if till.level > 0:
+		show_notice("This business already has its upgrade.")
+	elif spend(till.upgrade_price):
+		till.earn_upgrade()
+		save_checkpoint()
+		show_notice("%s fitted. RM%d per sale." % [till.upgrade_name, till.sale])
+
+func start_brawl() -> void:
+	foes = [
+		Fighter.new(Fighter.Kind.BRAWLER, MARKET + Vector2(-39, 25), 2, 0.65),
+		Fighter.new(Fighter.Kind.BRAWLER, MARKET + Vector2(34, 20), 2, 0.98),
+		Fighter.new(Fighter.Kind.RUNNER, MARKET + Vector2(52, 49), 2, 1.32)
+	]
+
+func start_dock_brawl() -> void:
+	reset_fight_controls()
+	p = Port.JABBAR + Vector2(20, 19)
+	facing = Vector2.RIGHT
+	dock_brawl_active = true
+	foes = [
+		Fighter.new(Fighter.Kind.BRAWLER, Vector2(773, 458), 3, 0.80),
+		Fighter.new(Fighter.Kind.RUNNER, Vector2(809, 507), 2, 1.18),
+		Fighter.new(Fighter.Kind.RUNNER, Vector2(857, 456), 2, 1.61),
+		Fighter.new(Fighter.Kind.HEAVY, Vector2(861, 508), 5, 2.00, 2)
+	]
+	var offer := "Same rules as last time. Ready for another round?"
+	if not dock_brawl_won:
+		offer = "Clear the yard and the crew puts in RM%d." % DOCK_BRAWL_PAY
+	say("JABBAR", [
+		offer,
+		"Watch the rushers. When I brace, dodge and hit me as I recover."
+	])
+
+func finish_dock_brawl(victory: bool) -> void:
+	dock_brawl_active = false
+	foes.clear()
+	reset_fight_controls()
+	p = Port.JABBAR
+	if not victory:
+		say("JABBAR", ["Take a breather. Talk to me when you want another round."])
+	elif not dock_brawl_won:
+		dock_brawl_won = true
+		cash += DOCK_BRAWL_PAY
+		save_checkpoint()
+		say("JABBAR", ["Good round, Ah Hock. That's RM%d from the crew." % DOCK_BRAWL_PAY])
+	else:
+		say("JABBAR", ["Good practice. We'll be here if you want another go."])
+
+func reset_fight_controls() -> void:
+	health = MAX_HEALTH
+	invulnerable_time = 0.0
+	dodge_time = 0.0
+	dodge_cooldown = 0.0
+	swing_time = 0.0
+	hit_time = 0.0
+
+func attack() -> void:
+	if swing_time > 0.0 or dodge_time > 0.0:
+		return
+	attack_direction = facing
+	swing_time = 0.27
+	hit_time = 0.15
+	for index in range(foes.size() - 1, -1, -1):
+		var foe := foes[index]
+		var offset := foe.pos - p
+		if offset.length() > 29.0 or (offset.length() > 8.0 and attack_direction.dot(offset.normalized()) < 0.38):
+			continue
+		if foe.guarding():
+			foe.guard_flash = 0.19
+			continue
+		foe.hp -= 1
+		if foe.hp <= 0:
+			foes.remove_at(index)
+			continue
+		foe.hit_flash = 0.16
+		foe.phase = Fighter.Phase.RECOVER
+		foe.phase_time = maxf(0.34, foe.phase_time)
+		foe.pos = slide(foe.pos, offset.normalized() * (8.0 if foe.kind == Fighter.Kind.HEAVY else 13.0), 5.0)
+	if not foes.is_empty():
+		return
+	if dock_brawl_active:
+		finish_dock_brawl(true)
+	elif job == Job.STREET_BRAWL:
+		reset_fight_controls()
+		job = Job.RETURN_CRATE
+		say("KAK SALMAH", ["Finally, a clear lane. Here's the coffee. Take it to Lim before he closes."])
+
+func update_foes(dt: float) -> void:
+	for foe in foes:
+		foe.hit_flash = maxf(0.0, foe.hit_flash - dt)
+		foe.guard_flash = maxf(0.0, foe.guard_flash - dt)
+		foe.phase_time = maxf(0.0, foe.phase_time - dt)
+		match foe.phase:
+			Fighter.Phase.APPROACH:
+				approach_player(foe, dt)
+			Fighter.Phase.WINDUP:
+				if foe.phase_time <= 0.0 and release_attack(foe):
+					return
+			Fighter.Phase.LUNGE:
+				var next := slide(foe.pos, foe.direction * Fighter.LUNGE_SPEED * dt, 5.0)
+				var blocked := foe.pos.distance_to(next) < Fighter.LUNGE_SPEED * dt * 0.4
+				foe.pos = next
+				if not foe.lunge_hit and p.distance_to(foe.pos) <= 14.0:
+					foe.lunge_hit = true
+					if take_hit(foe):
+						return
+				if blocked or foe.phase_time <= 0.0:
+					foe.recover()
+			Fighter.Phase.RECOVER:
+				if foe.phase_time <= 0.0:
+					foe.phase = Fighter.Phase.APPROACH
+
+func approach_player(foe: Fighter, dt: float) -> void:
+	if driving:
+		return
+	var offset := p - foe.pos
+	var distance := offset.length()
+	if distance > 185.0:
+		return
+	foe.cooldown = maxf(0.0, foe.cooldown - dt)
+	var reach: float = foe.style.reach
+	if distance <= reach and foe.cooldown <= 0.0:
+		foe.wind_up(offset.normalized())
+		return
+	if distance < reach * 0.72:
+		return
+	var separation := Vector2.ZERO
+	for other in foes:
+		var gap := foe.pos - other.pos
+		if other != foe and gap.length() < 19.0:
+			separation += gap.normalized() * 0.65
+	foe.direction = offset.normalized()
+	var move := (foe.direction + separation).limit_length()
+	foe.pos = slide(foe.pos, move * float(foe.style.speed) * dt, 5.0)
+
+func release_attack(foe: Fighter) -> bool:
+	if foe.kind == Fighter.Kind.RUNNER:
+		foe.phase = Fighter.Phase.LUNGE
+		foe.phase_time = Fighter.LUNGE_TIME
+		foe.lunge_hit = false
+		return false
+	foe.recover()
+	var offset := p - foe.pos
+	if foe.kind == Fighter.Kind.HEAVY:
+		return offset.length() <= Fighter.HEAVY_RADIUS and take_hit(foe)
+	return offset.length() <= 23.0 and (offset.length() < 8.0 or foe.direction.dot(offset.normalized()) > 0.48) and take_hit(foe)
+
+# True means the encounter ended, so stop iterating over its fighters.
+func take_hit(foe: Fighter) -> bool:
+	if driving or dodge_time > 0.0 or invulnerable_time > 0.0:
+		return false
+	health -= foe.damage
+	invulnerable_time = 0.64
+	step_on_foot(foe.pos.direction_to(p) * (19.0 if foe.kind == Fighter.Kind.HEAVY else 12.0))
+	if health > 0:
+		return false
+	if dock_brawl_active:
+		finish_dock_brawl(false)
+	else:
+		retry_market()
+	return true
+
+func retry_market() -> void:
+	reset_fight_controls()
+	p = Vector2(703, 421)
+	invulnerable_time = 1.0
+	start_brawl()
+	say("KAK SALMAH", ["Sit down a second. Take a breath. Give it another go when you're ready."])
+
+func save_checkpoint() -> void:
+	var save := ConfigFile.new()
+	# A timed delivery restarts at the workshop after a reload.
+	var checkpoint := Job.VISIT_WORKSHOP if job == Job.RUN_TO_DEPOT else job
+	save.set_value("progress", "job", int(checkpoint))
+	save.set_value("progress", "cash", cash)
+	save.set_value("progress", "register_cash", kopitiam_till.cash)
+	save.set_value("progress", "kaset_cash", kaset_till.cash)
+	save.set_value("progress", "canteen_cash", canteen_till.cash)
+	save.set_value("progress", "canteen_owned", canteen_owned)
+	save.set_value("progress", "dock_shift", int(dock_shift))
+	save.set_value("progress", "dock_brawl_won", dock_brawl_won)
+	save.set_value("business", "kopitiam_level", kopitiam_till.level)
+	save.set_value("business", "kaset_level", kaset_till.level)
+	save.set_value("business", "canteen_level", canteen_till.level)
+	save.set_value("location", "district", int(district))
+	save.set_value("location", "player", p)
+	save.set_value("location", "car_district", int(car_district))
+	save.set_value("location", "car", car_p)
+	save.set_value("location", "car_angle", car_angle)
+	save.set_value("location", "driving", driving)
+	var error := save.save(SAVE_PATH)
+	if error != OK:
+		push_warning("Could not save Jalan Jalan checkpoint: %s" % error_string(error))
+
+func load_checkpoint() -> void:
+	var save := ConfigFile.new()
+	if save.load(SAVE_PATH) != OK:
+		return
+	var checkpoint := int(save.get_value("progress", "job", Job.MEET_LIM))
+	if checkpoint < Job.BUY_AWNING or checkpoint > Job.PORT_STORY_DONE or checkpoint == Job.RUN_TO_DEPOT:
+		return
+	job = checkpoint as Job
+	var default_cash := 237 + DELIVERY_PAY
+	if job >= Job.AWNING_READY:
+		default_cash -= AWNING_PRICE
+	if job >= Job.REPORT_TO_LIM:
+		default_cash += DEPOT_PAY
+	if job >= Job.BUY_TAPES:
+		default_cash -= KASET_PRICE
+	if job >= Job.OPEN_KASET:
+		default_cash -= TAPES_PRICE
+	if job == Job.PORT_STORY_DONE:
+		default_cash += MANIFEST_PAY
+	cash = maxi(0, int(save.get_value("progress", "cash", default_cash)))
+	if job == Job.PORT_STORY_DONE:
+		dock_shift = clampi(int(save.get_value("progress", "dock_shift", 0)), 0, 2) as DockShift
+		canteen_owned = bool(save.get_value("progress", "canteen_owned", false))
+		dock_brawl_won = bool(save.get_value("progress", "dock_brawl_won", false))
+	load_till(save, kopitiam_till, "kopitiam_level", "register_cash")
+	if job >= Job.COMPLETE:
+		load_till(save, kaset_till, "kaset_level", "kaset_cash")
+	if canteen_owned:
+		load_till(save, canteen_till, "canteen_level", "canteen_cash")
+	load_location(save)
+
+func load_till(save: ConfigFile, till: Till, level_key: String, cash_key: String) -> void:
+	if job >= Job.PORT_CONTACT and int(save.get_value("business", level_key, 0)) == 1:
+		till.earn_upgrade()
+	till.cash = clampi(int(save.get_value("progress", cash_key, 0)), 0, till.capacity)
+
+func load_location(save: ConfigFile) -> void:
+	var port_unlocked := job >= Job.PORT_CONTACT
+	if port_unlocked and int(save.get_value("location", "district", 0)) == District.PORT:
+		district = District.PORT
+		p = Port.GATE + Vector2(40, 0)
+	var saved_p: Variant = save.get_value("location", "player", p)
+	if saved_p is Vector2 and open_at(saved_p, 5.0):
+		p = saved_p
+	if port_unlocked and int(save.get_value("location", "car_district", 0)) == District.PORT:
+		car_district = District.PORT
+		car_p = Port.GATE + Vector2(40, 0)
+	var saved_car: Variant = save.get_value("location", "car", car_p)
+	if saved_car is Vector2:
+		var legal := Town.open_at(saved_car, 13.0) if car_district == District.TOWN else Port.open_at(saved_car, 13.0)
+		if legal:
+			car_p = saved_car
+	car_angle = float(save.get_value("location", "car_angle", 0.0))
+	driving = car_district == district and bool(save.get_value("location", "driving", false))
+	if driving:
+		p = car_p
+
+func say(who: String, lines: Array[String]) -> void:
+	speaker = who
+	dialog = lines.duplicate()
+
+func show_notice(message: String) -> void:
+	notice = message
+	notice_time = 1.8
+
+func camera_target() -> Vector2:
+	return (p - VIEW / 2).clamp(Vector2.ZERO, Town.SIZE - VIEW)
+
+func objective_position() -> Vector2:
+	if district == District.PORT:
+		match job:
+			Job.PORT_CONTACT:
+				return Port.COOP
+			Job.PORT_MANIFEST:
+				return Port.WAREHOUSE
+			Job.PORT_OFFICE:
+				return Port.OFFICE
+			Job.PORT_STORY_DONE:
+				if dock_shift == DockShift.COLLECT:
+					return Port.WAREHOUSE
+				if dock_shift == DockShift.RETURN:
+					return Port.COOP
+				return Vector2.ZERO if canteen_owned else Port.CANTEEN
+		return Port.GATE
+	match job:
+		Job.VISIT_MARKET, Job.STREET_BRAWL:
+			return MARKET
+		Job.VISIT_WORKSHOP:
+			return Town.WORKSHOP
+		Job.RUN_TO_DEPOT:
+			return Town.DEPOT
+		Job.LAST_BUS_DONE, Job.BUY_KASET, Job.OPEN_KASET:
+			return Town.KASET
+		Job.BUY_TAPES:
+			return Town.TAPE_SUPPLIER
+		Job.PORT_CONTACT, Job.PORT_MANIFEST, Job.PORT_OFFICE:
+			return Town.GATE
+		Job.PORT_STORY_DONE:
+			if dock_shift != DockShift.IDLE or not canteen_owned:
+				return Town.GATE
+			return Vector2.ZERO
+		_:
+			return SHOP
+
+func _draw() -> void:
+	var origin := camera.round()
+	draw_set_transform(-origin)
+	if district == District.TOWN:
+		Town.paint(self, job >= Job.AWNING_READY, job >= Job.COMPLETE,
+			kopitiam_till.level, kaset_till.level, job >= Job.PORT_CONTACT)
+	else:
+		Port.paint(self, canteen_owned, canteen_till.level > 0, job == Job.PORT_STORY_DONE)
+	for foe in foes:
+		draw_attack_tell(foe)
+	draw_world_actors(origin)
+	draw_set_transform(Vector2.ZERO)
+	draw_objective_marker(origin)
+	draw_interface()
+	if title_open:
+		draw_title()
+	elif ledger_open:
+		draw_ledger()
+	elif paused:
+		panel(Rect2(151, 95, 178, 74))
+		label(Vector2(170, 122), "PAUSED", 19, GOLD)
+		label(Vector2(171, 149), "ESC   Resume", 11)
+
+func draw_world_actors(origin: Vector2) -> void:
+	var actors: Array[Dictionary] = [
+		{"pos": SHOP + Vector2(-23, -5), "kind": "npc", "color": Color("#bf9d58")},
+		{"pos": MARKET + Vector2(21, 1), "kind": "npc", "color": Color("#bd7687")},
+		{"pos": Town.TAPE_SUPPLIER + Vector2(-12, 0), "kind": "npc", "color": Color("#7294a3")},
+		{"pos": Town.KASET + Vector2(-17, -1), "kind": "npc", "color": Color("#bd7f62")},
+		{"pos": Vector2(334, 149), "kind": "npc", "color": Color("#8476a4")},
+		{"pos": Vector2(578, 191), "kind": "npc", "color": Color("#ad7756")},
+		{"pos": Town.WORKSHOP + Vector2(19, 1), "kind": "npc", "color": Color("#779996")},
+		{"pos": Town.DEPOT + Vector2(-22, -1), "kind": "npc", "color": Color("#647fa4")}
+	]
+	if district == District.PORT:
+		actors = [
+			{"pos": Port.COOP + Vector2(15, 0), "kind": "npc", "color": Color("#647fa4")},
+			{"pos": Port.WAREHOUSE + Vector2(16, -1), "kind": "npc", "color": Color("#7294a3")},
+			{"pos": Port.OFFICE + Vector2(18, -2), "kind": "npc", "color": Color("#a782a6")},
+			{"pos": Port.CANTEEN + Vector2(20, -1), "kind": "npc", "color": Color("#ad7756")}
+		]
+		if job == Job.PORT_STORY_DONE and not dock_brawl_active:
+			actors.append({"pos": Port.JABBAR - Vector2(7, 3), "kind": "npc", "color": Color("#956b9c")})
+	for vehicle: Dictionary in current_life().traffic:
+		if district == District.TOWN or vehicle.pos.x < 911.0:
+			actors.append({"pos": vehicle.pos, "kind": "traffic", "vehicle": vehicle})
+	for walker: Dictionary in current_life().walkers:
+		actors.append({"pos": walker.pos, "kind": "walker", "walker": walker})
+	if car_district == district:
+		actors.append({"pos": car_p, "kind": "car"})
+	if not driving:
+		actors.append({"pos": p, "kind": "player"})
+	for foe in foes:
+		actors.append({"pos": foe.pos, "kind": "foe", "foe": foe})
+	actors.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.pos.y < b.pos.y)
+	for actor: Dictionary in actors:
+		var point: Vector2 = actor.pos
+		match actor.kind:
+			"car":
+				draw_set_transform(Vector2.ZERO)
+				Town.car(self, point - origin, car_angle)
+				draw_set_transform(-origin)
+				if driving and bump_remaining > 0.1:
+					draw_rect(Rect2(point - Vector2(2, 15), Vector2(4, 4)), GOLD)
+			"traffic":
+				var vehicle: Dictionary = actor.vehicle
+				var angle := 0.0 if vehicle.speed > 0.0 else PI
+				Town.car(self, point - origin, angle, vehicle.color, false)
+				draw_set_transform(-origin)
+			"walker":
+				var walker: Dictionary = actor.walker
+				Town.person(self, point, walker.color, walker.direction, walker.stride)
+			"player":
+				if dodge_time > 0.0:
+					var end := point - dodge_direction * 18.0
+					draw_line(end, point - Vector2(0, 3), Color("#a3dbc2b4"), 3)
+					Town.person(self, point, MINT, dodge_direction, 0.9)
+				elif invulnerable_time <= 0.0 or int(clock * 19) % 2 == 0:
+					Town.person(self, point, Color("#71ad8e"), facing, stride)
+				if hit_time > 0.0:
+					var start := attack_direction.angle() - 1.15
+					draw_arc(point - Vector2(0, 8), 18, start, start + 2.3, 12, CREAM, 2)
+			"foe":
+				var foe: Fighter = actor.foe
+				var shirt: Color = CREAM if foe.hit_flash > 0.0 else foe.style.color
+				var animation := clock * 13.0 if foe.phase == Fighter.Phase.APPROACH else 0.0
+				Town.person(self, point, shirt, foe.direction, animation)
+				if foe.kind == Fighter.Kind.HEAVY:
+					for side in [-8, 5]:
+						draw_rect(Rect2(point + Vector2(side, -12), Vector2(3, 6)), shirt.darkened(0.22))
+				draw_rect(Rect2(point - Vector2(9, 25), Vector2(18, 3)), DARK)
+				draw_rect(Rect2(point - Vector2(8, 24), Vector2(16.0 * foe.hp / foe.max_hp, 1)), Color("#e68270"))
+				if foe.guard_flash > 0.0:
+					label(point - Vector2(15, 29), "GUARD", 8, GOLD)
+			"npc":
+				Town.person(self, point, actor.color, Vector2.DOWN)
+
+func draw_attack_tell(foe: Fighter) -> void:
+	if foe.phase != Fighter.Phase.WINDUP:
+		return
+	var point := foe.pos.round()
+	var danger := Color("#f9b363")
+	match foe.kind:
+		Fighter.Kind.BRAWLER:
+			var angle := foe.direction.angle()
+			draw_arc(point, 21, angle - 0.89, angle + 0.89, 10, danger, 2)
+		Fighter.Kind.RUNNER:
+			var end := point + foe.direction * Fighter.LUNGE_SPEED * Fighter.LUNGE_TIME
+			draw_line(point, end, Color("#f9b36375"), 9)
+			var side := foe.direction.orthogonal() * 5.0
+			draw_colored_polygon(PackedVector2Array([
+				end + foe.direction * 6.0, end - foe.direction * 3.0 + side, end - foe.direction * 3.0 - side
+			]), danger)
+		Fighter.Kind.HEAVY:
+			draw_circle(point, Fighter.HEAVY_RADIUS, Color("#e4827048"))
+			draw_arc(point, Fighter.HEAVY_RADIUS, 0.0, TAU, 24, Color("#ec927b"), 2)
+
+func draw_objective_marker(origin: Vector2) -> void:
+	if dock_brawl_active:
+		return
+	var target := objective_position()
+	if target == Vector2.ZERO:
+		return
+	var at := target - origin
+	var visible := Rect2(15, 47, 450, 177)
+	if visible.has_point(at):
+		var bounce := roundf(sin(clock * 4.0) * 2.0)
+		var center := at - Vector2(0, 10 + bounce)
+		draw_colored_polygon(PackedVector2Array([
+			center + Vector2(-4, -4), center + Vector2(4, -4), center + Vector2(0, 2)
+		]), GOLD)
+		return
+	var edge := at.clamp(visible.position, visible.end)
+	var direction := (at - edge).normalized()
+	var across := direction.orthogonal()
+	draw_circle(edge, 9, DARK)
+	draw_colored_polygon(PackedVector2Array([
+		edge + direction * 6, edge - direction * 3 + across * 4, edge - direction * 3 - across * 4
+	]), GOLD)
+
+func draw_interface() -> void:
+	panel(Rect2(8, 7, 327, 35))
+	var district_name := "PEKAN LAMA" if district == District.TOWN else "PELABUHAN BESAR"
+	label(Vector2(17, 20), district_name, 10, GOLD)
+	var objective: String = OBJECTIVES[job]
+	if job == Job.PORT_STORY_DONE:
+		match dock_shift:
+			DockShift.COLLECT:
+				objective = "Collect Azman's parts from Gudang 3"
+			DockShift.RETURN:
+				objective = "Bring the parts to Azman at Koperasi Bayu"
+			_:
+				if not canteen_owned:
+					objective = "Visit Kantin Dok or take a dock shift"
+	if dock_brawl_active:
+		objective = "Dockside Showdown  ·  %d fighters left" % foes.size()
+	label(Vector2(17, 34), objective, 12)
+	if job == Job.RUN_TO_DEPOT:
+		var timer_color := GOLD if route_remaining > 5.0 else Color("#ffa094")
+		label(Vector2(273, 34), "%02d s" % ceili(route_remaining), 12, timer_color)
+	elif job >= Job.AWNING_READY:
+		label(Vector2(244, 20), "TAB  Ledger", 10, MINT)
+	panel(Rect2(344, 7, 128, 35))
+	label(Vector2(352, 21), "RM %d" % cash, 14, GOLD)
+	for index in range(MAX_HEALTH):
+		var color := Color("#e48270") if index < health else Color("#5f5557")
+		draw_rect(Rect2(353 + index * 12, 28, 9, 5), color)
+	if not foes.is_empty():
+		label(Vector2(421, 23), "DODGE", 8, MINT)
+		draw_rect(Rect2(422, 28, 39, 5), Color("#5f5557"))
+		var ready := 1.0 - dodge_cooldown / DODGE_COOLDOWN
+		draw_rect(Rect2(422, 28, floorf(39.0 * ready), 5), MINT)
+	var prompt := ""
+	var destination := objective_position()
+	if at_gate():
+		prompt = "E  To Pekan Lama" if district == District.PORT else "E  To Pelabuhan Besar"
+		if job < Job.PORT_CONTACT:
+			prompt = "Port road closed"
+	elif district == District.PORT and not driving and job == Job.PORT_STORY_DONE:
+		if p.distance_to(Port.JABBAR) < 27:
+			prompt = "E  Spar with Jabbar" if dock_brawl_won else "E  Dockside Showdown  ·  RM%d" % DOCK_BRAWL_PAY
+		elif p.distance_to(Port.CANTEEN) < 26 and not canteen_owned:
+			prompt = "E  Buy Kantin Dok  ·  RM%d" % CANTEEN_PRICE
+		elif p.distance_to(Port.COOP) < 26:
+			prompt = "E  Talk to Azman"
+		elif dock_shift == DockShift.COLLECT and p.distance_to(Port.WAREHOUSE) < 26:
+			prompt = "E  Collect the parts"
+	elif not driving and job != Job.STREET_BRAWL and destination != Vector2.ZERO and p.distance_to(destination) < 26:
+		match job:
+			Job.BUY_AWNING:
+				prompt = "E  Buy awning  ·  RM%d" % AWNING_PRICE
+			Job.BUY_KASET:
+				prompt = "E  Buy Kaset 97  ·  RM%d" % KASET_PRICE
+			Job.BUY_TAPES:
+				prompt = "E  Buy cassette stock  ·  RM%d" % TAPES_PRICE
+			_:
+				prompt = "E  Talk / interact"
+	if prompt.is_empty() and driving:
+		prompt = "F  Exit Proton Saga"
+	elif prompt.is_empty() and car_district == district and p.distance_to(car_p) < 29.0:
+		prompt = "F  Drive Proton Saga"
+	if job == Job.STREET_BRAWL or dock_brawl_active:
+		prompt = "SPACE  Punch    SHIFT  Dodge  ·  %d left" % foes.size()
+	var till := nearby_till()
+	if till != null and till.cash > 0:
+		var collect_prompt := "R  Collect RM%d" % till.cash
+		prompt = collect_prompt if prompt.is_empty() else prompt + "   ·   " + collect_prompt
+	if till != null and job >= Job.PORT_CONTACT and till.level == 0:
+		var upgrade_prompt := "U  %s RM%d" % [till.upgrade_name, till.upgrade_price]
+		prompt = upgrade_prompt if prompt.is_empty() else prompt + "   ·   " + upgrade_prompt
+	if notice_time > 0.0:
+		prompt = notice
+	if not dialog.is_empty():
+		panel(Rect2(12, 204, 456, 58))
+		label(Vector2(24, 221), speaker, 10, GOLD)
+		label(Vector2(24, 239), dialog[0], 12)
+		label(Vector2(393, 254), "E  Continue", 9, MINT)
+	elif not prompt.is_empty():
+		var width := ThemeDB.fallback_font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var left := floorf((VIEW.x - width) / 2.0)
+		panel(Rect2(left - 9, 239, width + 18, 21))
+		label(Vector2(left, 253), prompt, 11)
+
+func draw_ledger() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229ba"))
+	panel(Rect2(47, 33, 386, 204))
+	label(Vector2(65, 62), "BUSINESS LEDGER", 23, GOLD)
+	label(Vector2(65, 82), "Ah Hock's cash   RM%d" % cash, 12)
+	draw_line(Vector2(65, 92), Vector2(415, 92), Color("#8f8366"))
+	var kopitiam_status := till_summary(kopitiam_till) if job >= Job.AWNING_READY else "Awning repair needed"
+	var kaset_status := "Closed"
+	if job == Job.BUY_KASET:
+		kaset_status = "Available for RM%d" % KASET_PRICE
+	elif job >= Job.BUY_TAPES and job < Job.COMPLETE:
+		kaset_status = "Owned  ·  Stock pending"
+	elif job >= Job.COMPLETE:
+		kaset_status = till_summary(kaset_till)
+	var canteen_status := "Port property"
+	if canteen_owned:
+		canteen_status = till_summary(canteen_till)
+	elif job == Job.PORT_STORY_DONE:
+		canteen_status = "Available for RM%d" % CANTEEN_PRICE
+	ledger_row(119, "Kopitiam Lim", kopitiam_status)
+	ledger_row(146, "Kaset 97", kaset_status)
+	ledger_row(173, "Kantin Dok", canteen_status)
+	draw_line(Vector2(65, 184), Vector2(415, 184), Color("#8f8366"))
+	label(Vector2(65, 203), "R  Collect     U  Upgrade at the business", 11)
+	label(Vector2(305, 222), "TAB / ESC   Close", 10, GOLD)
+
+func ledger_row(y: int, business: String, status: String) -> void:
+	label(Vector2(65, y), business, 13)
+	label(Vector2(206, y), status, 11, MINT)
+
+func till_summary(till: Till) -> String:
+	return "RM%d/%d in till  ·  RM%d every %ds" % [till.cash, till.capacity, till.sale, int(till.interval)]
+
+func draw_title() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229ba"))
+	panel(Rect2(36, 35, 408, 200))
+	draw_rect(Rect2(36, 35, 4, 200), GOLD)
+	label(Vector2(56, 63), "BANDAR SERI BAYU  /  1997", 11, MINT)
+	label(Vector2(55, 110), "JALAN JALAN", 45, CREAM)
+	label(Vector2(58, 137), "EMPIRE OF CHAOS", 19, GOLD)
+	label(Vector2(58, 166), "Pekan Lama / Pelabuhan Besar", 13)
+	label(Vector2(58, 196), "ENTER or SPACE   %s" % ("Continue" if job >= Job.BUY_AWNING else "Start"), 13, GOLD)
+	label(Vector2(58, 217), "WASD / ARROWS   MOVE    E   TALK    F   DRIVE    SPACE   PUNCH    SHIFT   DODGE", 8, MINT)
+
+func panel(rect: Rect2) -> void:
+	draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size), Color("#141b229a"))
+	draw_rect(rect, DARK)
+	draw_rect(rect, Color("#8f8366"), false)
+
+func label(at: Vector2, message: String, size: int, color: Color = CREAM) -> void:
+	draw_string(ThemeDB.fallback_font, at, message, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
