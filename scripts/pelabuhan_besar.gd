@@ -2,6 +2,9 @@ extends RefCounted
 
 const Town = preload("res://scripts/pekan_lama.gd")
 const GATE := Vector2(31, 219)
+const LAND := Rect2(0, 45, 915, 507)
+const MAIN_ROAD := Rect2(0, 169, 914, 101)
+const DOCK_ROAD := Rect2(0, 415, 907, 42)
 const COOP := Vector2(203, 155)
 const WAREHOUSE := Vector2(613, 407)
 const OFFICE := Vector2(742, 156)
@@ -25,7 +28,7 @@ static func open_at(position: Vector2, radius: float) -> bool:
 
 static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_open: bool) -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, Town.SIZE), Color("#367486"))
-	canvas.draw_rect(Rect2(0, 45, 915, 507), Color("#a09a87"))
+	canvas.draw_rect(LAND, Color("#a09a87"))
 	canvas.draw_rect(Rect2(0, 45, 915, 6), Color("#d7bd89"))
 	canvas.draw_rect(Rect2(908, 49, 7, 503), Color("#bfb095"))
 	for x in range(13, 930, 26):
@@ -33,8 +36,8 @@ static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_op
 		canvas.draw_rect(Rect2(x, y, 11, 1), Color("#609996"))
 	for y in range(56, 552, 19):
 		canvas.draw_rect(Rect2(926 + y % 12, y, 17, 1), Color("#609996"))
-	Town.road(canvas, Rect2(0, 169, 914, 101), false)
-	canvas.draw_rect(Rect2(0, 415, 907, 42), Color("#878577"))
+	Town.road(canvas, MAIN_ROAD, false)
+	canvas.draw_rect(DOCK_ROAD, Color("#878577"))
 	for x in range(33, 886, 23):
 		canvas.draw_rect(Rect2(x, 437, 13, 1), Color("#d9b66d"))
 	for x in [71, 270, 493, 722, 896]:

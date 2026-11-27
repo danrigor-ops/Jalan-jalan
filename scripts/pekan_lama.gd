@@ -9,6 +9,8 @@ const DEPOT := Vector2(616, 439)
 const KASET := Vector2(744, 153)
 const TAPE_SUPPLIER := Vector2(599, 386)
 const GATE := Vector2(927, 220)
+const MAIN_ROAD := Rect2(0, 169, 960, 101)
+const CROSS_ROAD := Rect2(451, 49, 60, 503)
 const INK := Color("#242632")
 const LIGHT := Color("#ffe5ad")
 const BLOCKS := [
@@ -41,8 +43,8 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		canvas.draw_rect(plot.grow(-3), Color("#dbbf90"))
 		for x in range(int(plot.position.x) + 6, int(plot.end.x) - 4, 16):
 			canvas.draw_line(Vector2(x, plot.position.y + 3), Vector2(x, plot.end.y - 3), Color("#d0b485"))
-	road(canvas, Rect2(0, 169, 960, 101), false)
-	road(canvas, Rect2(451, 49, 60, 503), true)
+	road(canvas, MAIN_ROAD, false)
+	road(canvas, CROSS_ROAD, true)
 	for x in [409, 531]:
 		for y in range(179, 258, 13):
 			canvas.draw_rect(Rect2(x, y, 9, 6), Color("#b3b8a7"))

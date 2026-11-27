@@ -3,9 +3,11 @@ extends Node2D
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
 const Fighter = preload("res://scripts/fighter.gd")
+const NavigationMap = preload("res://scripts/navigation_map.gd")
 const StreetLife = preload("res://scripts/street_life.gd")
 const AWAY := Vector2(-999, -999)
 const VIEW := Vector2(480, 270)
+const MINIMAP_PANEL := Rect2(344, 47, 128, 89)
 const SHOP := Town.SHOP
 const MARKET := Town.MARKET
 const SAVE_PATH := "user://pekan_lama.cfg"
@@ -130,6 +132,8 @@ var speaker := ""
 var title_open := true
 var paused := false
 var ledger_open := false
+var map_open := false
+var navigation := NavigationMap.new()
 
 func _ready() -> void:
 	bind("north", [KEY_W, KEY_UP])
@@ -142,6 +146,7 @@ func _ready() -> void:
 	bind("dodge", [KEY_SHIFT])
 	bind("collect", [KEY_R])
 	bind("ledger", [KEY_TAB])
+	bind("map", [KEY_M])
 	bind("upgrade", [KEY_U])
 	load_checkpoint()
 	camera = camera_target()
@@ -163,12 +168,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			title_open = false
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
-		if ledger_open:
+		if map_open:
+			map_open = false
+		elif ledger_open:
 			ledger_open = false
 		else:
 			paused = not paused
 		return
 	if paused:
+		return
+	if event.is_action("map") and not ledger_open and dialog.is_empty():
+		map_open = not map_open
+		return
+	if map_open:
 		return
 	if event.is_action("ledger") and dialog.is_empty():
 		ledger_open = not ledger_open
@@ -193,7 +205,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		dodge()
 
 func _physics_process(dt: float) -> void:
-	if not title_open and not paused and not ledger_open and dialog.is_empty():
+	if not title_open and not paused and not ledger_open and not map_open and dialog.is_empty():
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
 		swing_time = maxf(0.0, swing_time - dt)
@@ -878,8 +890,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_objective_marker(origin)
 	draw_interface()
+	if minimap_visible():
+		draw_minimap()
 	if title_open:
 		draw_title()
+	elif map_open:
+		draw_full_map()
 	elif ledger_open:
 		draw_ledger()
 	elif paused:
@@ -989,7 +1005,8 @@ func draw_objective_marker(origin: Vector2) -> void:
 		return
 	var at := target - origin
 	var visible := Rect2(15, 47, 450, 177)
-	if visible.has_point(at):
+	var map_obscures_target := minimap_visible() and MINIMAP_PANEL.grow(11).has_point(at)
+	if visible.has_point(at) and not map_obscures_target:
 		var bounce := roundf(sin(clock * 4.0) * 2.0)
 		var center := at - Vector2(0, 10 + bounce)
 		draw_colored_polygon(PackedVector2Array([
@@ -997,17 +1014,16 @@ func draw_objective_marker(origin: Vector2) -> void:
 		]), GOLD)
 		return
 	var edge := at.clamp(visible.position, visible.end)
-	var direction := (at - edge).normalized()
+	if minimap_visible() and MINIMAP_PANEL.grow(11).has_point(edge):
+		edge.x = MINIMAP_PANEL.position.x - 12
+	var direction := edge.direction_to(at)
 	var across := direction.orthogonal()
 	draw_circle(edge, 9, DARK)
 	draw_colored_polygon(PackedVector2Array([
 		edge + direction * 6, edge - direction * 3 + across * 4, edge - direction * 3 - across * 4
 	]), GOLD)
 
-func draw_interface() -> void:
-	panel(Rect2(8, 7, 327, 35))
-	var district_name := "PEKAN LAMA" if district == District.TOWN else "PELABUHAN BESAR"
-	label(Vector2(17, 20), district_name, 10, GOLD)
+func objective_text() -> String:
 	var objective: String = OBJECTIVES[job]
 	if job == Job.PORT_STORY_DONE:
 		match dock_shift:
@@ -1019,8 +1035,13 @@ func draw_interface() -> void:
 				if not canteen_owned:
 					objective = "Visit Kantin Dok or take a dock shift"
 	if dock_brawl_active:
-		objective = "Dockside Showdown  ·  %d fighters left" % foes.size()
-	label(Vector2(17, 34), objective, 12)
+		return "Dockside Showdown  ·  %d fighters left" % foes.size()
+	return objective
+
+func draw_interface() -> void:
+	panel(Rect2(8, 7, 327, 35))
+	label(Vector2(17, 20), district_label(district), 10, GOLD)
+	label(Vector2(17, 34), objective_text(), 12)
 	if job == Job.RUN_TO_DEPOT:
 		var timer_color := GOLD if route_remaining > 5.0 else Color("#ffa094")
 		label(Vector2(273, 34), "%02d s" % ceili(route_remaining), 12, timer_color)
@@ -1086,6 +1107,60 @@ func draw_interface() -> void:
 		var left := floorf((VIEW.x - width) / 2.0)
 		panel(Rect2(left - 9, 239, width + 18, 21))
 		label(Vector2(left, 253), prompt, 11)
+
+func district_label(place: District) -> String:
+	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
+
+func minimap_visible() -> bool:
+	return not title_open and not paused and not ledger_open and not map_open and dialog.is_empty() and foes.is_empty()
+
+func configure_navigation() -> void:
+	navigation.port = district == District.PORT
+	navigation.unlocked = job >= Job.PORT_CONTACT
+	navigation.player = p
+	navigation.heading = Vector2.from_angle(car_angle) if driving else facing
+	navigation.parked_here = car_district == district and not driving
+	navigation.vehicle = car_p
+	navigation.target = Port.SPARRING_YARD.get_center() if dock_brawl_active else objective_position()
+
+func draw_minimap() -> void:
+	configure_navigation()
+	panel(MINIMAP_PANEL)
+	label(Vector2(352, 60), "M  Map", 10, CREAM)
+	navigation.draw(self, Rect2(352, 65, 112, 64))
+
+func draw_full_map() -> void:
+	configure_navigation()
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229c9"))
+	panel(Rect2(26, 14, 428, 242))
+	label(Vector2(42, 37), district_label(district), 18, GOLD)
+	label(Vector2(42, 54), objective_text(), 11)
+	navigation.draw(self, Rect2(42, 64, 276, 159), true)
+
+	draw_line(Vector2(327, 64), Vector2(327, 223), Color("#8f8366"))
+	map_legend_row(81, NavigationMap.Marker.PLAYER, "Ah Hock")
+	map_legend_row(103, NavigationMap.Marker.VEHICLE, "Parked Saga")
+	map_legend_row(125, NavigationMap.Marker.OBJECTIVE, "Active objective")
+	map_legend_row(147, NavigationMap.Marker.GATE, "District road")
+	label(Vector2(337, 176), "PORT ROAD", 8, GOLD)
+	if job < Job.PORT_CONTACT:
+		label(Vector2(337, 191), "Closed", 10)
+	elif district == District.TOWN:
+		label(Vector2(337, 191), "East to the port", 10)
+	else:
+		label(Vector2(337, 191), "West to Pekan Lama", 10)
+	if navigation.unlocked:
+		label(Vector2(337, 210), "E at the road sign", 9, MINT)
+
+	var status := "Saga parked in %s" % district_label(car_district)
+	if driving:
+		status = "Driving the Proton Saga"
+	label(Vector2(42, 244), status, 10)
+	label(Vector2(351, 244), "M / ESC  Close", 10, GOLD)
+
+func map_legend_row(y: float, marker: NavigationMap.Marker, caption: String) -> void:
+	NavigationMap.draw_marker(self, Vector2(343, y - 3.0), marker, true)
+	label(Vector2(358, y), caption, 10)
 
 func draw_ledger() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229ba"))

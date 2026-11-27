@@ -17,6 +17,7 @@ and the Compatibility renderer.
 | R | Collect takings at the business you are visiting |
 | U | Buy a displayed business upgrade |
 | Tab | Open the business ledger |
+| M | Open or close the district map |
 | Escape | Pause or close the ledger |
 
 ## Story and districts
@@ -40,6 +41,15 @@ Pekan Lama and Pelabuhan Besar have traffic and walkers. The Saga accelerates,
 coasts and slows when it hits a barrier or vehicle. Crossing the district road
 on foot leaves the Saga where you parked it. Follow the gold arrow to the next
 story destination.
+
+## Navigation
+
+The minimap tracks Ah Hock, the parked Proton Saga, the current objective,
+and the road between districts once it opens. If your job is in the other
+district, the gold objective marker first points to the road sign. It moves
+to the final destination when you cross. Press **M** for a larger map with
+a legend and the district where you left the Saga. The larger map pauses
+active play, including the Last Bus delivery timer.
 
 ## Dockside Showdown
 
