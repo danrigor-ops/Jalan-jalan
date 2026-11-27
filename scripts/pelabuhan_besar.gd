@@ -26,7 +26,7 @@ static func open_at(position: Vector2, radius: float) -> bool:
 			return false
 	return true
 
-static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_open: bool) -> void:
+static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_open: bool, berth_sign: String) -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, Town.SIZE), Color("#367486"))
 	canvas.draw_rect(LAND, Color("#a09a87"))
 	canvas.draw_rect(Rect2(0, 45, 915, 6), Color("#d7bd89"))
@@ -56,6 +56,10 @@ static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_op
 		roofs[4] = Color("#a35e54")
 	for index in BLOCKS.size():
 		Town.building(canvas, BLOCKS[index], roofs[index], signs[index])
+	if not berth_sign.is_empty():
+		canvas.draw_rect(Rect2(688, 80, 91, 14), Town.INK)
+		canvas.draw_rect(Rect2(690, 82, 87, 10), Color("#816e59"))
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(694, 90), berth_sign, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Town.LIGHT)
 	for point: Vector2 in [Vector2(144, 291), Vector2(509, 383), Vector2(721, 403), Vector2(753, 338), Vector2(856, 410)]:
 		for i in range(3):
 			Town.crate(canvas, point + Vector2(i * 13, i % 2 * 9), Color("#ba8b59"))

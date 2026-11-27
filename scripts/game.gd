@@ -3,6 +3,7 @@ extends Node2D
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
 const DialoguePortraits = preload("res://scripts/dialogue_portraits.gd")
+const Terms = preload("res://scripts/terms_of_trade.gd")
 const GameAudio = preload("res://scripts/game_audio.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const NavigationMap = preload("res://scripts/navigation_map.gd")
@@ -66,7 +67,11 @@ class Till:
 	var cash := 0
 	var elapsed := 0.0
 	var interval: float
-	var sale: int
+	var base_sale: int
+	var trade_bonus := 0
+	var sale: int:
+		get:
+			return base_sale + trade_bonus
 	var capacity: int
 	var upgrade_price: int
 	var upgrade_name: String
@@ -74,14 +79,14 @@ class Till:
 
 	func _init(sale_interval: float, sale_value: int, maximum: int, price: int, item: String) -> void:
 		interval = sale_interval
-		sale = sale_value
+		base_sale = sale_value
 		capacity = maximum
 		upgrade_price = price
 		upgrade_name = item
 
 	func earn_upgrade() -> void:
 		level = 1
-		sale += 8
+		base_sale += 8
 		capacity += 40
 
 	func tick(dt: float) -> bool:
@@ -101,6 +106,9 @@ var kaset_till := Till.new(30.0, 20, 100, 95, "Neon sign")
 var canteen_till := Till.new(22.0, 26, 120, 100, "Serving counter")
 var canteen_owned := false
 var dock_shift := DockShift.IDLE
+var trade_stage := Terms.Stage.OFFER
+var trade_outcome := Terms.Outcome.UNDECIDED
+var trade_decision_open := false
 var district := District.TOWN
 var car_district := District.TOWN
 var town_life := StreetLife.new(false)
@@ -152,6 +160,8 @@ func _ready() -> void:
 	bind("ledger", [KEY_TAB])
 	bind("map", [KEY_M])
 	bind("upgrade", [KEY_U])
+	bind("trade_charter", [KEY_1, KEY_KP_1])
+	bind("trade_contract", [KEY_2, KEY_KP_2])
 	load_checkpoint()
 	camera = camera_target()
 
@@ -172,7 +182,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			title_open = false
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
-		if map_open:
+		if trade_decision_open and dialog.is_empty():
+			trade_decision_open = false
+		elif map_open:
 			map_open = false
 		elif ledger_open:
 			ledger_open = false
@@ -180,6 +192,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			paused = not paused
 		return
 	if paused:
+		return
+	if trade_decision_open and dialog.is_empty():
+		if event.is_action("trade_charter"):
+			sign_trade_agreement(Terms.Outcome.CHARTER)
+		elif event.is_action("trade_contract"):
+			sign_trade_agreement(Terms.Outcome.CONTRACT)
 		return
 	if event.is_action("map") and not ledger_open and dialog.is_empty():
 		map_open = not map_open
@@ -209,7 +227,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		dodge()
 
 func _physics_process(dt: float) -> void:
-	var subdued := paused or ledger_open or map_open or not dialog.is_empty()
+	var subdued := paused or ledger_open or map_open or trade_decision_open or not dialog.is_empty()
 	if not title_open and not subdued:
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
@@ -348,6 +366,8 @@ func interact() -> void:
 	if driving:
 		show_notice("Press F to get out first.")
 		return
+	if interact_trade_chapter():
+		return
 	if district == District.PORT:
 		interact_at_port()
 		return
@@ -470,9 +490,19 @@ func interact() -> void:
 				])
 		_:
 			if p.distance_to(SHOP) < 26:
-				say("UNCLE LIM", ["I'll keep the kettle on."])
+				var response := "I'll keep the kettle on."
+				if trade_outcome == Terms.Outcome.CHARTER:
+					response = "Sharing the berth has brought our freight costs down."
+				elif trade_outcome == Terms.Outcome.CONTRACT:
+					response = "Azman says the crews are getting better pay. That's something."
+				say("UNCLE LIM", [response])
 			elif job >= Job.COMPLETE and p.distance_to(Town.KASET) < 26:
-				say("DEVI", ["The first customer's already asking for a discount."])
+				var response := "The first customer's already asking for a discount."
+				if trade_outcome == Terms.Outcome.CHARTER:
+					response = "That shared delivery got us a fresh rack of tapes."
+				elif trade_outcome == Terms.Outcome.CONTRACT:
+					response = "We still get our deliveries. Just later in the day."
+				say("DEVI", [response])
 
 func interact_at_port() -> void:
 	var at_coop := p.distance_to(Port.COOP) < 26
@@ -502,7 +532,7 @@ func interact_at_port() -> void:
 				say("ELAINE TAN", [
 					"These loads were missing from my report. I'll put the lease on hold.",
 					"The co-op left RM%d for bringing the record in." % MANIFEST_PAY,
-					"Ask Azman for work, or find Jabbar at the southeast sparring yard."
+					"Tell Lim the berth is still open. Azman and Jabbar are here if you need them."
 				])
 		Job.PORT_STORY_DONE:
 			if p.distance_to(Port.JABBAR) < 27:
@@ -515,6 +545,55 @@ func interact_at_port() -> void:
 				dock_shift = DockShift.RETURN
 				save_checkpoint()
 				say("RAVI", ["Here's the parts box. Azman needs it at the co-op."])
+
+func at_trade_stop() -> bool:
+	if job != Job.PORT_STORY_DONE or trade_stage == Terms.Stage.COMPLETE:
+		return false
+	var step: Dictionary = Terms.STEPS[trade_stage]
+	return step.port == (district == District.PORT) and p.distance_to(step.spot) < 26.0
+
+func interact_trade_chapter() -> bool:
+	if not at_trade_stop():
+		return false
+	if trade_stage == Terms.Stage.CHOOSE:
+		trade_decision_open = true
+		return true
+	var step: Dictionary = Terms.STEPS[trade_stage]
+	var lines: Array[String] = []
+	lines.assign(step.lines)
+	trade_stage = (int(trade_stage) + 1) as Terms.Stage
+	trade_decision_open = trade_stage == Terms.Stage.CHOOSE
+	save_checkpoint()
+	say(step.speaker, lines)
+	return true
+
+func sign_trade_agreement(outcome: Terms.Outcome) -> void:
+	if not trade_decision_open or trade_stage != Terms.Stage.CHOOSE or not at_trade_stop():
+		return
+	trade_decision_open = false
+	trade_stage = Terms.Stage.COMPLETE
+	trade_outcome = outcome
+	apply_trade_rates()
+	if outcome == Terms.Outcome.CHARTER:
+		say("ELAINE TAN", [
+			"The traders keep the morning slot. The charter's signed.",
+			"Kopitiam Lim and Kaset 97 now earn RM%d extra per sale." % Terms.SHOP_BONUS
+		])
+	else:
+		receive_cash(Terms.SIGNING_PAY)
+		say("ELAINE TAN", [
+			"Megajaya gets the morning slot. Your signing fee is RM%d." % Terms.SIGNING_PAY,
+			"Azman's dock shifts now pay RM%d. The afternoon berth stays open." % dock_shift_pay()
+		])
+	save_checkpoint()
+
+func apply_trade_rates() -> void:
+	var bonus := Terms.SHOP_BONUS if trade_outcome == Terms.Outcome.CHARTER else 0
+	kopitiam_till.trade_bonus = bonus
+	kaset_till.trade_bonus = bonus
+
+func dock_shift_pay() -> int:
+	return DOCK_SHIFT_PAY + (Terms.DOCK_BONUS if trade_outcome == Terms.Outcome.CONTRACT else 0)
 
 func buy_canteen() -> void:
 	if canteen_owned:
@@ -532,12 +611,12 @@ func coop_shift() -> void:
 		DockShift.IDLE:
 			dock_shift = DockShift.COLLECT
 			save_checkpoint()
-			say("AZMAN", ["Got a parts box at Gudang 3. RM%d to bring it here." % DOCK_SHIFT_PAY])
+			say("AZMAN", ["Got a parts box at Gudang 3. RM%d to bring it here." % dock_shift_pay()])
 		DockShift.RETURN:
 			dock_shift = DockShift.IDLE
-			receive_cash(DOCK_SHIFT_PAY)
+			receive_cash(dock_shift_pay())
 			save_checkpoint()
-			say("AZMAN", ["That's RM%d. Come back anytime for another shift." % DOCK_SHIFT_PAY])
+			say("AZMAN", ["That's RM%d. Come back anytime for another shift." % dock_shift_pay()])
 		_:
 			say("AZMAN", ["Ravi is waiting at Gudang 3."])
 
@@ -778,6 +857,8 @@ func save_checkpoint() -> void:
 	save.set_value("progress", "canteen_owned", canteen_owned)
 	save.set_value("progress", "dock_shift", int(dock_shift))
 	save.set_value("progress", "dock_brawl_won", dock_brawl_won)
+	save.set_value("trade", "stage", int(trade_stage))
+	save.set_value("trade", "outcome", int(trade_outcome))
 	save.set_value("business", "kopitiam_level", kopitiam_till.level)
 	save.set_value("business", "kaset_level", kaset_till.level)
 	save.set_value("business", "canteen_level", canteen_till.level)
@@ -815,6 +896,10 @@ func load_checkpoint() -> void:
 		dock_shift = clampi(int(save.get_value("progress", "dock_shift", 0)), 0, 2) as DockShift
 		canteen_owned = bool(save.get_value("progress", "canteen_owned", false))
 		dock_brawl_won = bool(save.get_value("progress", "dock_brawl_won", false))
+		trade_stage = clampi(int(save.get_value("trade", "stage", 0)), 0, Terms.Stage.COMPLETE) as Terms.Stage
+		if trade_stage == Terms.Stage.COMPLETE:
+			trade_outcome = clampi(int(save.get_value("trade", "outcome", 0)), 0, Terms.Outcome.CONTRACT) as Terms.Outcome
+	apply_trade_rates()
 	load_till(save, kopitiam_till, "kopitiam_level", "register_cash")
 	if job >= Job.COMPLETE:
 		load_till(save, kaset_till, "kaset_level", "kaset_cash")
@@ -859,7 +944,17 @@ func show_notice(message: String) -> void:
 func camera_target() -> Vector2:
 	return (p - VIEW / 2).clamp(Vector2.ZERO, Town.SIZE - VIEW)
 
+func track_trade_chapter() -> bool:
+	if job != Job.PORT_STORY_DONE or trade_stage == Terms.Stage.COMPLETE:
+		return false
+	return trade_stage != Terms.Stage.OFFER or dock_shift == DockShift.IDLE
+
 func objective_position() -> Vector2:
+	if track_trade_chapter():
+		var step: Dictionary = Terms.STEPS[trade_stage]
+		if step.port == (district == District.PORT):
+			return step.spot
+		return Port.GATE if district == District.PORT else Town.GATE
 	if district == District.PORT:
 		match job:
 			Job.PORT_CONTACT:
@@ -902,7 +997,13 @@ func _draw() -> void:
 		Town.paint(self, job >= Job.AWNING_READY, job >= Job.COMPLETE,
 			kopitiam_till.level, kaset_till.level, job >= Job.PORT_CONTACT)
 	else:
-		Port.paint(self, canteen_owned, canteen_till.level > 0, job == Job.PORT_STORY_DONE)
+		var berth_sign := ""
+		match trade_outcome:
+			Terms.Outcome.CHARTER:
+				berth_sign = "SLOT KOPERASI"
+			Terms.Outcome.CONTRACT:
+				berth_sign = "SLOT MEGAJAYA"
+		Port.paint(self, canteen_owned, canteen_till.level > 0, job == Job.PORT_STORY_DONE, berth_sign)
 	for foe in foes:
 		draw_attack_tell(foe)
 	draw_world_actors(origin)
@@ -913,6 +1014,8 @@ func _draw() -> void:
 		draw_minimap()
 	if title_open:
 		draw_title()
+	elif trade_decision_open and dialog.is_empty():
+		draw_trade_decision()
 	elif map_open:
 		draw_full_map()
 	elif ledger_open:
@@ -1055,6 +1158,8 @@ func objective_text() -> String:
 					objective = "Visit Kantin Dok or take a dock shift"
 	if dock_brawl_active:
 		return "Dockside Showdown  ·  %d fighters left" % foes.size()
+	if track_trade_chapter():
+		return Terms.STEPS[trade_stage].objective
 	return objective
 
 func draw_interface() -> void:
@@ -1082,6 +1187,8 @@ func draw_interface() -> void:
 		prompt = "E  To Pekan Lama" if district == District.PORT else "E  To Pelabuhan Besar"
 		if job < Job.PORT_CONTACT:
 			prompt = "Port road closed"
+	elif not driving and at_trade_stop():
+		prompt = "E  Review the agreements" if trade_stage == Terms.Stage.CHOOSE else "E  Talk to %s" % String(Terms.STEPS[trade_stage].speaker).capitalize()
 	elif district == District.PORT and not driving and job == Job.PORT_STORY_DONE:
 		if p.distance_to(Port.JABBAR) < 27:
 			prompt = "E  Spar with Jabbar" if dock_brawl_won else "E  Dockside Showdown  ·  RM%d" % DOCK_BRAWL_PAY
@@ -1140,7 +1247,7 @@ func district_label(place: District) -> String:
 	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
 
 func minimap_visible() -> bool:
-	return not title_open and not paused and not ledger_open and not map_open and dialog.is_empty() and foes.is_empty()
+	return not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
 
 func configure_navigation() -> void:
 	navigation.port = district == District.PORT
@@ -1190,11 +1297,27 @@ func map_legend_row(y: float, marker: NavigationMap.Marker, caption: String) -> 
 	NavigationMap.draw_marker(self, Vector2(343, y - 3.0), marker, true)
 	label(Vector2(358, y), caption, 10)
 
+func draw_trade_decision() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229df"))
+	panel(Rect2(36, 25, 408, 220))
+	label(Vector2(54, 56), "TERMS OF TRADE", 24, GOLD)
+	label(Vector2(54, 76), "Choose who gets the morning loading slot.", 12)
+	panel(Rect2(54, 91, 372, 55))
+	label(Vector2(67, 113), "1   Traders' charter", 14, MINT)
+	label(Vector2(68, 132), "Kopitiam Lim and Kaset 97 earn +RM%d per sale." % Terms.SHOP_BONUS, 11)
+	panel(Rect2(54, 154, 372, 55))
+	label(Vector2(67, 176), "2   Megajaya contract", 14, GOLD)
+	label(Vector2(68, 195), "RM%d now and +RM%d for each dock shift." % [Terms.SIGNING_PAY, Terms.DOCK_BONUS], 11)
+	label(Vector2(54, 228), "Press 1 or 2 to sign", 11, CREAM)
+	label(Vector2(321, 228), "ESC   Decide later", 10, MINT)
+
 func draw_ledger() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229ba"))
 	panel(Rect2(47, 33, 386, 204))
 	label(Vector2(65, 62), "BUSINESS LEDGER", 23, GOLD)
 	label(Vector2(65, 82), "Ah Hock's cash   RM%d" % cash, 12)
+	if trade_outcome != Terms.Outcome.UNDECIDED:
+		label(Vector2(255, 82), Terms.outcome_label(trade_outcome), 10, MINT)
 	draw_line(Vector2(65, 92), Vector2(415, 92), Color("#8f8366"))
 	var kopitiam_status := till_summary(kopitiam_till) if job >= Job.AWNING_READY else "Awning repair needed"
 	var kaset_status := "Closed"

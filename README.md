@@ -36,6 +36,12 @@ and the Compatibility renderer.
    manifest from Ravi at Gudang 3, and show it to Elaine Tan. The co-op pays
    RM220 and opens repeatable RM65 dock jobs. Kantin Dok becomes available for
    RM180 after the lease hearing.
+5. **Terms of Trade.** Talk to Uncle Lim after the lease hearing, collect
+   Devi's charter, and bring it and Azman's proposal to Elaine. At the port
+   office, press **1** to sign the traders' charter for +RM5 per sale at
+   Kopitiam Lim and Kaset 97. Press **2** to sign the Megajaya contract
+   for RM140 immediately and +RM15 per dock shift. Press **Escape** to
+   decide later. The signed agreement is saved and shown in the ledger.
 
 Pekan Lama and Pelabuhan Besar have traffic and walkers. The Saga accelerates,
 coasts and slows when it hits a barrier or vehicle. Crossing the district road
