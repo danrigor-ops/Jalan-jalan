@@ -48,6 +48,13 @@ controls below.
    Kopitiam Lim and Kaset 97. Press **2** to sign the Megajaya contract
    for RM140 immediately and +RM15 per dock shift. Press **Escape** to
    decide later. The signed agreement is saved and shown in the ledger.
+6. **High Water.** After signing, speak to Elaine at the port office.
+   Load the Saga at Gudang 3 under the traders' charter, or Koperasi Bayu
+   under the Megajaya contract. Deliver cartons to Kaset 97 and Kopitiam
+   Lim, in that order, within 36 seconds. Pull up to each door and press
+   **E** from the driver's seat. The run pays RM200 on the charter or RM240
+   on the contract. Missed deadlines and mid-run reloads return the job to
+   the loading stop.
 
 Pekan Lama and Pelabuhan Besar have traffic and walkers. The Saga accelerates,
 coasts and slows when it hits a barrier or vehicle. Crossing the district road

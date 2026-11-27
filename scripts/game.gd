@@ -5,6 +5,7 @@ const Port = preload("res://scripts/pelabuhan_besar.gd")
 const DialoguePortraits = preload("res://scripts/dialogue_portraits.gd")
 const FrontMenu = preload("res://scripts/front_menu.gd")
 const AhHockSprite = preload("res://scripts/ah_hock_sprite.gd")
+const HighWater = preload("res://scripts/high_water.gd")
 const Terms = preload("res://scripts/terms_of_trade.gd")
 const GameAudio = preload("res://scripts/game_audio.gd")
 const Fighter = preload("res://scripts/fighter.gd")
@@ -108,6 +109,7 @@ var kaset_till := Till.new(30.0, 20, 100, 95, "Neon sign")
 var canteen_till := Till.new(22.0, 26, 120, 100, "Serving counter")
 var canteen_owned := false
 var dock_shift := DockShift.IDLE
+var storm := HighWater.new()
 var trade_stage := Terms.Stage.OFFER
 var trade_outcome := Terms.Outcome.UNDECIDED
 var trade_decision_open := false
@@ -301,6 +303,8 @@ func dodge() -> void:
 
 func drive_car(move: Vector2, dt: float) -> void:
 	var acceleration := 1050.0 if move.is_zero_approx() else 820.0
+	if storm.is_raining():
+		acceleration *= 0.83
 	car_velocity = car_velocity.move_toward(move * 220.0, acceleration * dt)
 	if car_velocity.length_squared() > 4.0:
 		car_angle = lerp_angle(car_angle, car_velocity.angle(), minf(1.0, dt * 13.0))
@@ -372,6 +376,8 @@ func interact() -> void:
 		return
 	if at_gate():
 		cross_gate()
+		return
+	if interact_high_water():
 		return
 	if driving:
 		show_notice("Press F to get out first.")
@@ -597,6 +603,64 @@ func sign_trade_agreement(outcome: Terms.Outcome) -> void:
 		])
 	save_checkpoint()
 
+func high_water_unlocked() -> bool:
+	return job == Job.PORT_STORY_DONE and trade_outcome != Terms.Outcome.UNDECIDED
+
+func high_water_contract() -> bool:
+	return trade_outcome == Terms.Outcome.CONTRACT
+
+func at_high_water_stop() -> bool:
+	return high_water_unlocked() and storm.stage != HighWater.Stage.COMPLETE \
+		and storm.in_port() == (district == District.PORT) \
+		and p.distance_to(storm.target(high_water_contract())) < 30.0
+
+func interact_high_water() -> bool:
+	if not at_high_water_stop():
+		return false
+	var contract := high_water_contract()
+	match storm.stage:
+		HighWater.Stage.BRIEFING:
+			if driving:
+				show_notice("Press F to speak to Elaine.")
+				return true
+			storm.stage = HighWater.Stage.LOAD
+			save_checkpoint()
+			var source := "Azman's crew has the cartons at Koperasi Bayu." if contract else "Ravi has the traders' cartons at Gudang 3."
+			say("ELAINE TAN", [
+				"The lower quay is taking water. The last dry cartons are still here.",
+				source,
+				"Take the Saga. Stop at Kaset 97 first, then at Lim's kopitiam."
+			])
+		HighWater.Stage.LOAD:
+			if car_district != district or car_p.distance_to(storm.target(contract)) > 58.0:
+				show_notice("Bring the Saga to the loading stop.")
+				return true
+			storm.start()
+			save_checkpoint()
+			var loader := "AZMAN" if contract else "RAVI"
+			say(loader, [
+				"Cartons are in the Saga. You've got %d seconds once we finish here." % int(HighWater.SECONDS),
+				"Stop by each door and press E. You can stay in the car."
+			])
+		HighWater.Stage.KASET, HighWater.Stage.KOPITIAM:
+			if not driving:
+				show_notice("The cartons are in the Saga. Pull up in the car.")
+				return true
+			if storm.stage == HighWater.Stage.KASET:
+				storm.stage = HighWater.Stage.KOPITIAM
+				show_notice("Devi has her cartons. Head straight to Lim's.")
+			else:
+				storm.stage = HighWater.Stage.COMPLETE
+				storm.remaining = 0.0
+				var reward := HighWater.CONTRACT_PAY if contract else HighWater.CHARTER_PAY
+				receive_cash(reward)
+				save_checkpoint()
+				say("UNCLE LIM", [
+					"Both shops got their stock before the shutters came down.",
+					"Here's RM%d. Come in for kopi before you head out again." % reward
+				])
+	return true
+
 func apply_trade_rates() -> void:
 	var bonus := Terms.SHOP_BONUS if trade_outcome == Terms.Outcome.CHARTER else 0
 	kopitiam_till.trade_bonus = bonus
@@ -642,6 +706,9 @@ func spend(price: int) -> bool:
 	return true
 
 func tick_business(dt: float) -> void:
+	if storm.tick(dt):
+		save_checkpoint()
+		show_notice("The shutters closed. Return to the loading stop to retry.")
 	if job == Job.RUN_TO_DEPOT:
 		route_remaining -= dt
 		if route_remaining <= 0.0:
@@ -871,6 +938,7 @@ func save_checkpoint() -> void:
 	save.set_value("progress", "dock_brawl_won", dock_brawl_won)
 	save.set_value("trade", "stage", int(trade_stage))
 	save.set_value("trade", "outcome", int(trade_outcome))
+	save.set_value("high_water", "stage", storm.checkpoint())
 	save.set_value("business", "kopitiam_level", kopitiam_till.level)
 	save.set_value("business", "kaset_level", kaset_till.level)
 	save.set_value("business", "canteen_level", canteen_till.level)
@@ -911,6 +979,8 @@ func load_checkpoint() -> void:
 		trade_stage = clampi(int(save.get_value("trade", "stage", 0)), 0, Terms.Stage.COMPLETE) as Terms.Stage
 		if trade_stage == Terms.Stage.COMPLETE:
 			trade_outcome = clampi(int(save.get_value("trade", "outcome", 0)), 0, Terms.Outcome.CONTRACT) as Terms.Outcome
+	if high_water_unlocked():
+		storm.restore(int(save.get_value("high_water", "stage", HighWater.Stage.BRIEFING)))
 	apply_trade_rates()
 	load_till(save, kopitiam_till, "kopitiam_level", "register_cash")
 	if job >= Job.COMPLETE:
@@ -961,7 +1031,16 @@ func track_trade_chapter() -> bool:
 		return false
 	return trade_stage != Terms.Stage.OFFER or dock_shift == DockShift.IDLE
 
+func track_high_water() -> bool:
+	if not high_water_unlocked() or storm.stage == HighWater.Stage.COMPLETE:
+		return false
+	return storm.stage != HighWater.Stage.BRIEFING or dock_shift == DockShift.IDLE
+
 func objective_position() -> Vector2:
+	if track_high_water():
+		if storm.in_port() == (district == District.PORT):
+			return storm.target(high_water_contract())
+		return Port.GATE if district == District.PORT else Town.GATE
 	if track_trade_chapter():
 		var step: Dictionary = Terms.STEPS[trade_stage]
 		if step.port == (district == District.PORT):
@@ -1023,6 +1102,8 @@ func _draw() -> void:
 		draw_attack_tell(foe)
 	draw_world_actors(origin)
 	draw_set_transform(Vector2.ZERO)
+	if storm.is_raining():
+		HighWater.draw_rain(self, VIEW, clock)
 	draw_objective_marker(origin)
 	draw_interface()
 	if minimap_visible():
@@ -1178,6 +1259,8 @@ func objective_text() -> String:
 					objective = "Visit Kantin Dok or take a dock shift"
 	if dock_brawl_active:
 		return "Dockside Showdown  ·  %d fighters left" % foes.size()
+	if track_high_water():
+		return storm.objective(high_water_contract())
 	if track_trade_chapter():
 		return Terms.STEPS[trade_stage].objective
 	return objective
@@ -1186,9 +1269,10 @@ func draw_interface() -> void:
 	panel(Rect2(8, 7, 327, 35))
 	label(Vector2(17, 20), district_label(district), 10, GOLD)
 	label(Vector2(17, 34), objective_text(), 12)
-	if job == Job.RUN_TO_DEPOT:
-		var timer_color := GOLD if route_remaining > 5.0 else Color("#ffa094")
-		label(Vector2(273, 34), "%02d s" % ceili(route_remaining), 12, timer_color)
+	if job == Job.RUN_TO_DEPOT or storm.running():
+		var seconds := storm.remaining if storm.running() else route_remaining
+		var timer_color := GOLD if seconds > 5.0 else Color("#ffa094")
+		label(Vector2(273, 34), "%02d s" % ceili(seconds), 12, timer_color)
 	elif job >= Job.AWNING_READY:
 		label(Vector2(244, 20), "TAB  Ledger", 10, MINT)
 	panel(Rect2(344, 7, 128, 35))
@@ -1207,6 +1291,14 @@ func draw_interface() -> void:
 		prompt = "E  To Pekan Lama" if district == District.PORT else "E  To Pelabuhan Besar"
 		if job < Job.PORT_CONTACT:
 			prompt = "Port road closed"
+	elif at_high_water_stop():
+		match storm.stage:
+			HighWater.Stage.BRIEFING:
+				prompt = "E  Talk to Elaine" if not driving else "F  Exit Proton Saga"
+			HighWater.Stage.LOAD:
+				prompt = "E  Load the Saga"
+			_:
+				prompt = "E  Drop off the cartons" if driving else "Bring the Saga to the door"
 	elif not driving and at_trade_stop():
 		prompt = "E  Review the agreements" if trade_stage == Terms.Stage.CHOOSE else "E  Talk to %s" % String(Terms.STEPS[trade_stage].speaker).capitalize()
 	elif district == District.PORT and not driving and job == Job.PORT_STORY_DONE:
