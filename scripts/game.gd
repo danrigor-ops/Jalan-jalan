@@ -1,5 +1,6 @@
 extends Node2D
 
+const ComingHome = preload("res://scripts/coming_home.gd")
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
 const DialoguePortraits = preload("res://scripts/dialogue_portraits.gd")
@@ -152,6 +153,7 @@ var ledger_open := false
 var map_open := false
 var navigation := NavigationMap.new()
 var game_audio := GameAudio.new()
+var chapter := ComingHome.new()
 
 func _ready() -> void:
 	add_child(game_audio)
@@ -169,7 +171,9 @@ func _ready() -> void:
 	bind("upgrade", [KEY_U])
 	bind("trade_charter", [KEY_1, KEY_KP_1])
 	bind("trade_contract", [KEY_2, KEY_KP_2])
+	bind("mission_board", [KEY_J])
 	load_checkpoint()
+	chapter.registry.sync_legacy(self)
 	camera = camera_target()
 
 func bind(action: String, keys: Array) -> void:
@@ -181,20 +185,32 @@ func bind(action: String, keys: Array) -> void:
 		input.physical_keycode = key
 		InputMap.action_add_event(action, input)
 
+func enter_game() -> void:
+	title_open = false
+	if job == Job.MEET_LIM:
+		say("AH HOCK", [
+			"RM237. A Saga that rattles. And a shop I haven't seen in years.",
+			"I told Lim I'd stay until the place was steady again.",
+			"Same coffee smell. Somehow that's the difficult part."
+		])
+
 func _unhandled_input(event: InputEvent) -> void:
 	if title_open and (event is InputEventMouseMotion or event is InputEventMouseButton):
 		if front_menu.point(event):
-			title_open = false
+			enter_game()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_echo() or not event.is_pressed():
 		return
 	if title_open:
 		if front_menu.key(event):
-			title_open = false
+			enter_game()
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
-		if trade_decision_open and dialog.is_empty():
+		if chapter.modal() and dialog.is_empty():
+			chapter.board_open = false
+			chapter.panel = ""
+		elif trade_decision_open and dialog.is_empty():
 			trade_decision_open = false
 		elif map_open:
 			map_open = false
@@ -205,18 +221,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if paused:
 		return
+	if chapter.modal() and dialog.is_empty():
+		handle_chapter_input(event)
+		return
+	if event.is_action("mission_board") and dialog.is_empty() and not ledger_open and not map_open and not trade_decision_open:
+		chapter.board_open = true
+		return
 	if trade_decision_open and dialog.is_empty():
 		if event.is_action("trade_charter"):
 			sign_trade_agreement(Terms.Outcome.CHARTER)
 		elif event.is_action("trade_contract"):
 			sign_trade_agreement(Terms.Outcome.CONTRACT)
 		return
-	if event.is_action("map") and not ledger_open and dialog.is_empty():
+	if event.is_action("map") and chapter.room.is_empty() and not ledger_open and dialog.is_empty():
 		map_open = not map_open
 		return
 	if map_open:
 		return
-	if event.is_action("ledger") and dialog.is_empty():
+	if event.is_action("ledger") and chapter.room.is_empty() and dialog.is_empty():
 		ledger_open = not ledger_open
 		return
 	if ledger_open:
@@ -238,8 +260,31 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action("dodge") and not driving:
 		dodge()
 
+func handle_chapter_input(event: InputEvent) -> void:
+	if event.is_action("mission_board") and chapter.board_open:
+		chapter.board_open = false
+		return
+	var number := 0
+	if event is InputEventKey:
+		match event.keycode:
+			KEY_1, KEY_KP_1:
+				number = 1
+			KEY_2, KEY_KP_2:
+				number = 2
+			KEY_3, KEY_KP_3:
+				number = 3
+			KEY_4, KEY_KP_4:
+				number = 4
+	if chapter.board_open:
+		if number >= 1 and number <= 3:
+			chapter.select(self, ["M04", "M05", "M06"][number - 1])
+		elif number == 4:
+			chapter.abandon(self)
+	elif number > 0:
+		chapter.choice(self, number)
+
 func _physics_process(dt: float) -> void:
-	var subdued := paused or ledger_open or map_open or trade_decision_open or not dialog.is_empty()
+	var subdued := paused or ledger_open or map_open or trade_decision_open or chapter.modal() or not dialog.is_empty()
 	if not title_open and not subdued:
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
@@ -249,9 +294,11 @@ func _physics_process(dt: float) -> void:
 		notice_time = maxf(0.0, notice_time - dt)
 		bump_remaining = maxf(0.0, bump_remaining - dt)
 		dodge_cooldown = maxf(0.0, dodge_cooldown - dt)
-		current_life().tick(dt, car_p if car_district == district else AWAY, p)
+		if chapter.room.is_empty():
+			current_life().tick(dt, car_p if car_district == district else AWAY, p)
 		move_player(dt)
 		tick_business(dt)
+		chapter.tick(self, dt)
 		if dock_brawl_active and not Port.SPARRING_YARD.grow(16.0).has_point(p):
 			finish_dock_brawl(false)
 		elif not foes.is_empty():
@@ -265,6 +312,8 @@ func current_life() -> StreetLife:
 	return town_life if district == District.TOWN else port_life
 
 func open_at(position: Vector2, radius: float) -> bool:
+	if not chapter.room.is_empty():
+		return ComingHome.ROOM_FLOOR.grow(-radius).has_point(position) and not Rect2(196, 78, 88, 31).grow(radius).has_point(position)
 	return Town.open_at(position, radius) if district == District.TOWN else Port.open_at(position, radius)
 
 func movement_input() -> Vector2:
@@ -287,7 +336,7 @@ func move_player(dt: float) -> void:
 
 func step_on_foot(step: Vector2) -> void:
 	var next := slide(p, step, 5.0)
-	if car_district == district and next.distance_to(car_p) < 16.0 and next.distance_to(car_p) < p.distance_to(car_p):
+	if chapter.room.is_empty() and car_district == district and next.distance_to(car_p) < 16.0 and next.distance_to(car_p) < p.distance_to(car_p):
 		return
 	p = next
 
@@ -356,6 +405,8 @@ func slide(position: Vector2, step: Vector2, radius: float) -> Vector2:
 func toggle_car() -> void:
 	if dock_brawl_active or dodge_time > 0.0:
 		return
+	if chapter.toggle_vehicle(self):
+		return
 	if not driving:
 		if car_district == district and p.distance_to(car_p) <= 29.0:
 			driving = true
@@ -375,6 +426,9 @@ func at_gate() -> bool:
 	return p.distance_to(Town.GATE if district == District.TOWN else Port.GATE) < 30.0
 
 func cross_gate() -> void:
+	if chapter.running() and district == District.TOWN:
+		show_notice("Finish this Coming Home job or leave it with J.")
+		return
 	if district == District.TOWN:
 		if job < Job.PORT_CONTACT:
 			show_notice("Port access is closed. Follow the story to get a pass.")
@@ -393,6 +447,14 @@ func cross_gate() -> void:
 
 func interact() -> void:
 	if dock_brawl_active or dodge_time > 0.0:
+		return
+	if chapter.interact(self):
+		return
+	if chapter.running():
+		if district == District.PORT and at_gate():
+			cross_gate()
+		else:
+			show_notice("Follow the mission marker. J opens the mission board.")
 		return
 	if at_gate():
 		cross_gate()
@@ -414,7 +476,8 @@ func interact() -> void:
 				say("UNCLE LIM", [
 					"Ah Hock. You came home. That's enough already.",
 					"Salmah kept our coffee sack at the market.",
-					"Take the Saga. The key still gets stuck."
+					"Take the Saga. The key still gets stuck.",
+					"Whatever happened out there, you can tell me when you're ready."
 				])
 		Job.VISIT_MARKET:
 			if p.distance_to(MARKET) < 26:
@@ -472,7 +535,8 @@ func interact() -> void:
 				save_checkpoint()
 				say("AZMAN", [
 					"You made it. Now the last bus can leave on time.",
-					"Here's RM150. Tell Uncle Lim I'll drop by for kopi tomorrow."
+					"Here's RM150. Tell Uncle Lim I'll drop by for kopi tomorrow.",
+					"These shops keep the last bus running. We look after each other."
 				])
 		Job.REPORT_TO_LIM:
 			if p.distance_to(SHOP) < 26:
@@ -513,9 +577,13 @@ func interact() -> void:
 				save_checkpoint()
 				say("DEVI", [
 					"Stock's on the shelves. Kaset 97 is back in business.",
-					"Uncle Lim asked for you. Something about Megajaya."
+					"We've got a counter again. I almost forgot how that felt.",
+					"Salmah needs help with her licence. Press J for the Coming Home jobs."
 				])
 		Job.COMPLETE:
+			if not chapter.chapter_complete():
+				show_notice("Finish Coming Home first. Press J to choose a job.")
+				return
 			if p.distance_to(SHOP) < 26:
 				job = Job.PORT_CONTACT
 				save_checkpoint()
@@ -856,6 +924,8 @@ func attack() -> void:
 func finish_brawl_if_clear() -> void:
 	if not foes.is_empty():
 		return
+	if chapter.fight_finished(self):
+		return
 	if dock_brawl_active:
 		finish_dock_brawl(true)
 	elif job == Job.STREET_BRAWL:
@@ -934,7 +1004,9 @@ func take_hit(foe: Fighter) -> bool:
 	step_on_foot(foe.pos.direction_to(p) * (19.0 if foe.kind == Fighter.Kind.HEAVY else 12.0))
 	if health > 0:
 		return false
-	if dock_brawl_active:
+	if chapter.active == "M06":
+		chapter.retry_closing(self)
+	elif dock_brawl_active:
 		finish_dock_brawl(false)
 	else:
 		retry_market()
@@ -967,11 +1039,17 @@ func save_checkpoint() -> void:
 	save.set_value("business", "canteen_level", canteen_till.level)
 	save.set_value("location", "district", int(district))
 	save.set_value("location", "player", p)
-	save.set_value("location", "car_district", int(car_district))
-	save.set_value("location", "car", car_p)
-	save.set_value("location", "car_angle", car_angle)
-	save.set_value("location", "driving", driving)
-	var error := save.save(SAVE_PATH)
+	save.set_value("location", "car_district", int(chapter.saga_district if chapter.van_in_use else car_district))
+	save.set_value("location", "car", chapter.saga_position if chapter.van_in_use else car_p)
+	save.set_value("location", "car_angle", chapter.saga_angle if chapter.van_in_use else car_angle)
+	save.set_value("location", "driving", driving and not chapter.van_in_use and chapter.room.is_empty())
+	chapter.registry.sync_legacy(self)
+	if chapter.van_in_use:
+		chapter.van_position = car_p
+	chapter.save_to(save)
+	var error := save.save(SAVE_PATH + ".tmp")
+	if error == OK:
+		error = DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
 	if error != OK:
 		push_warning("Could not save Jalan Jalan checkpoint: %s" % error_string(error))
 
@@ -1011,6 +1089,7 @@ func load_checkpoint() -> void:
 	if canteen_owned:
 		load_till(save, canteen_till, "canteen_level", "canteen_cash")
 	load_location(save)
+	chapter.load_from(self, save)
 
 func load_till(save: ConfigFile, till: Till, level_key: String, cash_key: String) -> void:
 	if job >= Job.PORT_CONTACT and int(save.get_value("business", level_key, 0)) == 1:
@@ -1047,6 +1126,8 @@ func show_notice(message: String) -> void:
 	notice_time = 1.8
 
 func camera_target() -> Vector2:
+	if not chapter.room.is_empty():
+		return Vector2.ZERO
 	var size := Port.SIZE if district == District.PORT else Town.SIZE
 	return (p - VIEW / 2).clamp(Vector2.ZERO, size - VIEW)
 
@@ -1061,6 +1142,8 @@ func track_high_water() -> bool:
 	return storm.stage != HighWater.Stage.BRIEFING or dock_shift == DockShift.IDLE
 
 func objective_position() -> Vector2:
+	if chapter.tracking(self):
+		return chapter.target(self)
 	if track_high_water():
 		if storm.in_port() == (district == District.PORT):
 			return storm.target(high_water_contract())
@@ -1109,6 +1192,16 @@ func _draw() -> void:
 	if title_open:
 		front_menu.paint(self, job >= Job.BUY_AWNING)
 		return
+	if not chapter.room.is_empty():
+		chapter.paint_room(self)
+		draw_interface()
+		if chapter.modal() and dialog.is_empty():
+			chapter.draw_panel(self)
+		elif paused:
+			panel(Rect2(151, 95, 178, 74))
+			label(Vector2(170, 122), "PAUSED", 19, GOLD)
+			label(Vector2(171, 149), "ESC   Resume", 11)
+		return
 	var origin := camera.round()
 	draw_set_transform(-origin)
 	if district == District.TOWN:
@@ -1122,9 +1215,11 @@ func _draw() -> void:
 			Terms.Outcome.CONTRACT:
 				berth_sign = "SLOT MEGAJAYA"
 		Port.paint(self, canteen_owned, canteen_till.level > 0, job == Job.PORT_STORY_DONE, berth_sign)
+	chapter.paint_sites(self)
 	for foe in foes:
 		draw_attack_tell(foe)
 	draw_world_actors(origin)
+	chapter.paint_chase(self, origin)
 	draw_set_transform(Vector2.ZERO)
 	if storm.is_raining():
 		HighWater.draw_rain(self, VIEW, clock)
@@ -1132,7 +1227,9 @@ func _draw() -> void:
 	draw_interface()
 	if minimap_visible():
 		draw_minimap()
-	if trade_decision_open and dialog.is_empty():
+	if chapter.modal() and dialog.is_empty():
+		chapter.draw_panel(self)
+	elif trade_decision_open and dialog.is_empty():
 		draw_trade_decision()
 	elif map_open:
 		draw_full_map()
@@ -1154,6 +1251,8 @@ func draw_world_actors(origin: Vector2) -> void:
 		{"pos": Town.WORKSHOP + Vector2(19, 1), "kind": "npc", "color": Color("#779996")},
 		{"pos": Town.DEPOT + Vector2(-22, -1), "kind": "npc", "color": Color("#647fa4")}
 	]
+	if chapter.active == "M06" and chapter.stage() >= ComingHome.Closing.MEET_SALMAH:
+		actors.remove_at(1)
 	if district == District.PORT:
 		actors = [
 			{"pos": Port.COOP + Vector2(15, 0), "kind": "npc", "color": Color("#647fa4")},
@@ -1180,8 +1279,11 @@ func draw_world_actors(origin: Vector2) -> void:
 		match actor.kind:
 			"car":
 				draw_set_transform(Vector2.ZERO)
-				Town.car(self, point - origin, car_angle)
-				draw_set_transform(-origin)
+				if chapter.van_in_use:
+					chapter.draw_van(self, point, car_angle, origin)
+				else:
+					Town.car(self, point - origin, car_angle)
+					draw_set_transform(-origin)
 				if driving and bump_remaining > 0.1:
 					draw_rect(Rect2(point - Vector2(2, 15), Vector2(4, 4)), GOLD)
 			"traffic":
@@ -1277,6 +1379,8 @@ func draw_objective_marker(origin: Vector2) -> void:
 	]), GOLD)
 
 func objective_text() -> String:
+	if chapter.tracking(self):
+		return chapter.text()
 	var objective: String = OBJECTIVES[job]
 	if job == Job.PORT_STORY_DONE:
 		match dock_shift:
@@ -1304,7 +1408,7 @@ func draw_interface() -> void:
 		var timer_color := GOLD if seconds > 5.0 else Color("#ffa094")
 		label(Vector2(273, 34), "%02d s" % ceili(seconds), 12, timer_color)
 	elif job >= Job.AWNING_READY:
-		label(Vector2(244, 20), "TAB  Ledger", 10, MINT)
+		label(Vector2(236, 20), "J Jobs  /  TAB Ledger", 9, MINT)
 	panel(Rect2(344, 7, 128, 35))
 	label(Vector2(352, 21), "RM %d" % cash, 14, GOLD)
 	for index in range(MAX_HEALTH):
@@ -1317,7 +1421,13 @@ func draw_interface() -> void:
 		draw_rect(Rect2(422, 28, floorf(39.0 * ready), 5), MINT)
 	var prompt := ""
 	var destination := objective_position()
-	if at_gate():
+	if not chapter.room.is_empty():
+		prompt = "E  Read the records" if p.distance_to(ComingHome.KIOSK_DESK) < 27 else "E at the door to leave"
+	elif chapter.running():
+		prompt = "E  Mission action    J  Jobs"
+		if chapter.active == "M05" and chapter.stage() >= ComingHome.Van.RECOVER:
+			prompt = "F  Enter / leave van    E  Cargo action    J  Jobs"
+	elif at_gate():
 		prompt = "E  To Pekan Lama" if district == District.PORT else "E  To Pelabuhan Besar"
 		if job < Job.PORT_CONTACT:
 			prompt = "Port road closed"
@@ -1379,7 +1489,8 @@ func draw_dialogue() -> void:
 	if DialoguePortraits.has_portrait(speaker):
 		DialoguePortraits.draw_face(self, speaker, Rect2(22, 202, 50, 50))
 		text_x = 84
-	DialoguePortraits.draw_face(self, "AH HOCK", Rect2(407, 202, 50, 50), true)
+	if speaker != "AH HOCK":
+		DialoguePortraits.draw_face(self, "AH HOCK", Rect2(407, 202, 50, 50), true)
 	label(Vector2(text_x, 210), speaker, 10, GOLD)
 	var paragraph := DialoguePortraits.make_paragraph(dialog[0], 393 - text_x)
 	paragraph.draw(get_canvas_item(), Vector2(text_x, 214), CREAM)
@@ -1389,7 +1500,7 @@ func district_label(place: District) -> String:
 	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
 
 func minimap_visible() -> bool:
-	return not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
+	return chapter.room.is_empty() and not chapter.modal() and not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
 
 func configure_navigation() -> void:
 	navigation.port = district == District.PORT
@@ -1398,6 +1509,9 @@ func configure_navigation() -> void:
 	navigation.heading = Vector2.from_angle(car_angle) if driving else facing
 	navigation.parked_here = car_district == district and not driving
 	navigation.vehicle = car_p
+	if chapter.van_in_use:
+		navigation.parked_here = chapter.saga_district == district
+		navigation.vehicle = chapter.saga_position
 	navigation.target = Port.SPARRING_YARD.get_center() if dock_brawl_active else objective_position()
 
 func draw_minimap() -> void:
@@ -1431,7 +1545,7 @@ func draw_full_map() -> void:
 
 	var status := "Saga parked in %s" % district_label(car_district)
 	if driving:
-		status = "Driving the Proton Saga"
+		status = "Driving the delivery van" if chapter.van_in_use else "Driving the Proton Saga"
 	label(Vector2(42, 244), status, 10)
 	label(Vector2(351, 244), "M / ESC  Close", 10, GOLD)
 

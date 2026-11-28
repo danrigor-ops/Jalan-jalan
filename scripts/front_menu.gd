@@ -13,7 +13,7 @@ const CONTROLS_BACK := Rect2(43, 215, 125, 25)
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
 	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Punch / dodge"],
-	["R / U", "Collect takings / upgrade business"], ["M / TAB", "District map / business ledger"],
+	["R / U", "Collect takings / upgrade business"], ["M / TAB / J", "Map / business ledger / mission board"],
 	["ESC", "Pause or close a panel"]
 ]
 

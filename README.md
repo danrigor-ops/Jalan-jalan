@@ -24,6 +24,7 @@ controls below.
 | U | Buy a displayed business upgrade |
 | Tab | Open the business ledger |
 | M | Open or close the district map |
+| J | Open the Coming Home mission board |
 | Escape | Pause or close the ledger |
 
 ## Story and districts
@@ -116,3 +117,31 @@ upgrades, and district and car location at checkpoints. If you quit during
 the timed run, you can load the starter again at Bengkel Chan. Earlier saves
 carry over. To replay from the beginning, remove `pekan_lama.cfg` from the
 project's Godot user data folder.
+
+## Coming Home chapter
+
+After opening Kaset 97, press **J** to open the six-mission chapter board.
+The first three jobs are tracked from your existing progress. You can play
+**Licence to Stall** and **Somebody Else's Van** in either order.
+
+- **Licence to Stall** takes Ah Hock into the council kiosk behind the dewan.
+  Read the desk records and match Salmah's paid receipt, then choose what to
+  do about the broker. The job pays RM90.
+- **Somebody Else's Van** starts with Devi and the south impound office.
+  Release the green van, press F to enter, and escape the rival crew for
+  26 seconds. Avoid four hard impacts. Choose the market or Chan's workshop
+  for the cargo and press E at that destination. The job pays RM160.
+- **Closing Time** opens after both jobs. Speak to Lim, clear the southern
+  market, open its side gate, and escort Salmah through the middle street.
+  She waits when you go too far ahead. Protect her at the ambush, then give
+  the collection book to Lim. The job pays RM220 and unlocks the port lead.
+
+You can read the mission board at any time. Press **1**, **2** or **3** to
+select an available job, or **4** to leave a job and follow your existing
+story. Completed jobs keep their rewards and cannot pay twice. Failed
+pursuits reset at the impound yard. The escort has a recovery checkpoint.
+
+Older saves retain their businesses, balances and existing story progress.
+The three added missions appear on the board. If you already reached the
+port story, you can return to these jobs without replaying your earlier
+purchases. If you reload inside a small office, Ah Hock returns to its entrance.
