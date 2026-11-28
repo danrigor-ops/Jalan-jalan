@@ -1,5 +1,7 @@
 extends RefCounted
 
+const StreetArt = preload("res://scripts/kopitiam_street.gd")
+
 const SIZE := Vector2(960, 1320)
 const SHOP := Vector2(231, 151)
 const MARKET := Vector2(740, 375)
@@ -56,7 +58,11 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 			Rect2(14, 426, 424, 106), Rect2(518, 436, 428, 96)]:
 		canvas.draw_rect(plot, Color("#b9a980"))
 		canvas.draw_rect(plot.grow(-3), Color("#dbbf90"))
+		if plot.position == Vector2(14, 53):
+			StreetArt.pavement(canvas, plot.grow(-3))
 		for x in range(int(plot.position.x) + 6, int(plot.end.x) - 4, 16):
+			if plot.position == Vector2(14, 53):
+				continue
 			canvas.draw_line(Vector2(x, plot.position.y + 3), Vector2(x, plot.end.y - 3), Color("#d0b485"))
 	paint_south(canvas)
 	road(canvas, MAIN_ROAD, false)
@@ -85,6 +91,8 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		tree(canvas, point)
 	for point: Vector2 in [Vector2(73, 166), Vector2(373, 167), Vector2(561, 166), Vector2(867, 166),
 			Vector2(151, 280), Vector2(352, 279), Vector2(626, 279), Vector2(818, 279)]:
+		if point in [Vector2(73, 166), Vector2(373, 167)]:
+			continue
 		canvas.draw_rect(Rect2(point + Vector2(1, 0), Vector2(8, 2)), Color("#927d64"))
 		canvas.draw_rect(Rect2(point - Vector2(1, 13), Vector2(2, 14)), INK)
 		canvas.draw_rect(Rect2(point - Vector2(4, 15), Vector2(7, 3)), LIGHT)
@@ -94,10 +102,7 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		canvas.draw_rect(Rect2(x, 435, 12, 1), Color("#f6da99"))
 	for point: Vector2 in [Vector2(669, 351), Vector2(823, 373), Vector2(821, 392), Vector2(550, 393)]:
 		crate(canvas, point)
-	if upgraded:
-		for index in range(9):
-			canvas.draw_rect(Rect2(178 + index * 13, 127, 10, 5), Color("#f2cc75") if index % 2 == 0 else Color("#b96051"))
-		crate(canvas, Vector2(277, 153), Color("#74a870"))
+	StreetArt.paint_props(canvas, upgraded, kopitiam_level)
 
 	if kaset_open:
 		canvas.draw_rect(Rect2(733, 125, 22, 12), Color("#65465d"))
@@ -108,10 +113,6 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 			crate(canvas, KASET + Vector2(20 + 6 * index, -7), Color("#a96b7e"))
 		canvas.draw_rect(Rect2(719, 146, 10, 3), Color("#e1af75"))
 
-	if kopitiam_level > 0:
-		for x in [199, 261]:
-			canvas.draw_rect(Rect2(x, 145, 14, 6), Color("#a67453"))
-			canvas.draw_rect(Rect2(x + 2, 153, 10, 3), Color("#e2b573"))
 	if kaset_level > 0:
 		canvas.draw_rect(Rect2(757, 105, 32, 11), Color("#5a415e"))
 		canvas.draw_rect(Rect2(757, 105, 32, 11), Color("#f39ca5"), false)
@@ -174,6 +175,8 @@ static func gate_sign(canvas: Node2D, at: Vector2, title: String, left: bool) ->
 
 static func road(canvas: Node2D, rect: Rect2, vertical: bool) -> void:
 	canvas.draw_rect(rect, Color("#5b6062"))
+	if not vertical:
+		StreetArt.road(canvas, rect)
 	if vertical:
 		for y in range(int(rect.position.y) + 6, int(rect.end.y) - 9, 22):
 			if y < 159 or y > 271:
@@ -186,6 +189,8 @@ static func road(canvas: Node2D, rect: Rect2, vertical: bool) -> void:
 			canvas.draw_rect(Rect2(x, rect.get_center().y + 1, 11, 1), Color("#d6ba74"))
 
 static func building(canvas: Node2D, rect: Rect2, roof: Color, label: String) -> void:
+	if StreetArt.building(canvas, rect, label):
+		return
 	canvas.draw_rect(Rect2(rect.position + Vector2(5, 6), rect.size), Color("#8e795f"))
 	canvas.draw_rect(rect, INK)
 	canvas.draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#e5c49a"))

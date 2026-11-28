@@ -1,0 +1,65 @@
+extends RefCounted
+## SpriteCook art pass for the first street. Physics stays owned by PekanLama.
+const ROAD = preload("res://assets/environment/road.png")
+const PAVEMENT = preload("res://assets/environment/pavement.png")
+const BUILDINGS := {
+	"KEDAI RUNCIT": preload("res://assets/environment/grocery.png"),
+	"KOPITIAM LIM": preload("res://assets/environment/kopitiam.png"),
+	"DOBI": preload("res://assets/environment/laundry.png")
+}
+const PROPS := {
+	"table": preload("res://assets/environment/cafe_table.png"),
+	"menu": preload("res://assets/environment/menu.png"),
+	"bin": preload("res://assets/environment/bin.png"),
+	"plant": preload("res://assets/environment/plant.png"),
+	"banana": preload("res://assets/environment/banana.png"),
+	"bench": preload("res://assets/environment/bench.png"),
+	"drain": preload("res://assets/environment/drain.png"),
+	"crates": preload("res://assets/environment/crates.png"),
+	"lamp": preload("res://assets/environment/lamp.png"),
+	"bicycle": preload("res://assets/environment/bicycle.png"),
+	"cat": preload("res://assets/environment/cat.png"),
+	"awning": preload("res://assets/environment/awning_red.png")
+}
+# Prop baselines are outside the clear approach to Lim, the shop and the Saga.
+const PLACEMENTS := [
+	["plant", Vector2(163, 153)], ["banana", Vector2(309, 153)],
+	["bin", Vector2(19, 159)], ["bench", Vector2(116, 155)],
+	["menu", Vector2(281, 155)], ["crates", Vector2(46, 151)],
+	["bicycle", Vector2(385, 153)], ["cat", Vector2(414, 154)],
+	["lamp", Vector2(73, 166)], ["lamp", Vector2(373, 167)],
+	["drain", Vector2(153, 175)], ["drain", Vector2(310, 175)],
+	["drain", Vector2(399, 175)]
+]
+
+static func pavement(canvas: Node2D, rect: Rect2) -> void:
+	canvas.draw_texture_rect(PAVEMENT, rect, true)
+
+static func road(canvas: Node2D, rect: Rect2) -> void:
+	canvas.draw_texture_rect(ROAD, rect, true)
+
+static func building(canvas: Node2D, rect: Rect2, title: String) -> bool:
+	if not BUILDINGS.has(title):
+		return false
+	canvas.draw_rect(Rect2(rect.position + Vector2(4, 5), rect.size), Color("#362c3748"))
+	canvas.draw_texture_rect(BUILDINGS[title], rect, false)
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	# Text is rendered by Godot, keeping all three location names legible.
+	var center := rect.get_center().x
+	canvas.draw_rect(Rect2(center - width / 2 - 3, rect.end.y - 39, width + 6, 10), Color("#292a35"))
+	canvas.draw_string(font, Vector2(center - width / 2, rect.end.y - 31), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#ffe5ad"))
+	return true
+
+static func prop(canvas: Node2D, name: String, baseline: Vector2) -> void:
+	var texture: Texture2D = PROPS[name]
+	canvas.draw_texture(texture, (baseline - Vector2(texture.get_width() / 2.0, texture.get_height())).round())
+
+static func paint_props(canvas: Node2D, upgraded: bool, level: int) -> void:
+	for placement: Array in PLACEMENTS:
+		prop(canvas, placement[0], placement[1])
+	if upgraded:
+		canvas.draw_texture_rect(PROPS["awning"], Rect2(179, 113, 115, 18), false)
+	if level > 0:
+		prop(canvas, "table", Vector2(197, 163))
+		prop(canvas, "table", Vector2(264, 163))

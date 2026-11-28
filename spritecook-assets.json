@@ -1,0 +1,52 @@
+{
+  "assets": [
+    {
+      "asset_id": "75149f5a-7fba-4314-8b98-6479d4ce3d8c",
+      "label": "road",
+      "path": "assets/environment/source/road.png",
+      "sha12": "883e012c5efc"
+    },
+    {
+      "asset_id": "38ebf119-0127-4d94-a700-cb4a85d03bc1",
+      "label": "pavement",
+      "path": "assets/environment/source/pavement.png",
+      "sha12": "d19462cb60e1"
+    },
+    {
+      "asset_id": "29249cbb-b61c-4fb5-a595-5c88b349fca5",
+      "label": "kopitiam",
+      "path": "assets/environment/source/kopitiam.png",
+      "sha12": "01ccc676ee69"
+    },
+    {
+      "asset_id": "23fb5fb9-8cb0-45ed-93a0-4027453c266e",
+      "label": "grocery",
+      "path": "assets/environment/source/grocery.png",
+      "sha12": "6b8d7b9b1b91"
+    },
+    {
+      "asset_id": "e5a06998-05a6-4ff1-8f93-94ffaa1ca9f2",
+      "label": "laundry",
+      "path": "assets/environment/source/laundry.png",
+      "sha12": "96b796383b5e"
+    },
+    {
+      "asset_id": "513fbf7c-a724-43c4-b49f-592daa76778e",
+      "label": "street_props",
+      "path": "assets/environment/source/street_props.png",
+      "sha12": "566325c1d206"
+    },
+    {
+      "asset_id": "3b3e6f2f-3ab3-4f48-aca0-71baaa54bfaa",
+      "label": "fittings",
+      "path": "assets/environment/source/fittings.png",
+      "sha12": "979a12dc5ec8"
+    },
+    {
+      "asset_id": "3641522d-8c81-407e-92e3-7922cc60bab5",
+      "label": "cafe_props",
+      "path": "assets/environment/source/cafe_props.png",
+      "sha12": "4a449a09c1ec"
+    }
+  ]
+}
