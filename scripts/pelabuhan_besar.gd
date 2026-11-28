@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Town = preload("res://scripts/pekan_lama.gd")
+const SIZE := Vector2(960, 552)
 const GATE := Vector2(31, 219)
 const LAND := Rect2(0, 45, 915, 507)
 const MAIN_ROAD := Rect2(0, 169, 914, 101)
@@ -27,7 +28,7 @@ static func open_at(position: Vector2, radius: float) -> bool:
 	return true
 
 static func paint(canvas: Node2D, canteen_open: bool, upgrade: bool, sparring_open: bool, berth_sign: String) -> void:
-	canvas.draw_rect(Rect2(Vector2.ZERO, Town.SIZE), Color("#367486"))
+	canvas.draw_rect(Rect2(Vector2.ZERO, SIZE), Color("#367486"))
 	canvas.draw_rect(LAND, Color("#a09a87"))
 	canvas.draw_rect(Rect2(0, 45, 915, 6), Color("#d7bd89"))
 	canvas.draw_rect(Rect2(908, 49, 7, 503), Color("#bfb095"))

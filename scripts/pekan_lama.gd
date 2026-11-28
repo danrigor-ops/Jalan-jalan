@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SIZE := Vector2(960, 552)
+const SIZE := Vector2(960, 1320)
 const SHOP := Vector2(231, 151)
 const MARKET := Vector2(740, 375)
 const DRIVEWAY := Vector2(192, 203)
@@ -10,7 +10,22 @@ const KASET := Vector2(744, 153)
 const TAPE_SUPPLIER := Vector2(599, 386)
 const GATE := Vector2(927, 220)
 const MAIN_ROAD := Rect2(0, 169, 960, 101)
-const CROSS_ROAD := Rect2(451, 49, 60, 503)
+const CROSS_ROAD := Rect2(451, 49, 60, 1194)
+const SOUTH_ROAD := Rect2(81, 565, 808, 72)
+const JETTY_ROAD := Rect2(81, 1042, 808, 73)
+const WEST_LOOP := Rect2(81, 565, 64, 550)
+const EAST_LOOP := Rect2(823, 565, 66, 550)
+const LOWER_ROAD := Rect2(145, 812, 678, 61)
+const ROADS := [MAIN_ROAD, CROSS_ROAD, SOUTH_ROAD, JETTY_ROAD, WEST_LOOP, EAST_LOOP, LOWER_ROAD]
+const WATERFRONT := Rect2(0, 1258, 960, 62)
+const NIGHT_MARKET := Rect2(161, 653, 269, 140)
+const GARDENS := Rect2(530, 653, 270, 140)
+const SOUTH_BLOCKS := [
+	Rect2(179, 686, 96, 57), Rect2(299, 686, 105, 57),
+	Rect2(182, 902, 111, 84), Rect2(317, 900, 109, 86),
+	Rect2(541, 903, 105, 79), Rect2(679, 906, 112, 76),
+	Rect2(192, 1151, 115, 69), Rect2(547, 1150, 113, 70), Rect2(701, 1154, 99, 66)
+]
 const INK := Color("#242632")
 const LIGHT := Color("#ffe5ad")
 const BLOCKS := [
@@ -22,9 +37,9 @@ const BLOCKS := [
 ]
 
 static func open_at(position: Vector2, radius: float) -> bool:
-	if not Rect2(Vector2(13, 46), SIZE - Vector2(26, 61)).has_point(position):
+	if not Rect2(Vector2(13, 46), Vector2(SIZE.x - 26, WATERFRONT.position.y - 51)).has_point(position):
 		return false
-	for block: Rect2 in BLOCKS:
+	for block: Rect2 in BLOCKS + SOUTH_BLOCKS:
 		if block.grow(radius).has_point(position):
 			return false
 	return true
@@ -43,6 +58,7 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		canvas.draw_rect(plot.grow(-3), Color("#dbbf90"))
 		for x in range(int(plot.position.x) + 6, int(plot.end.x) - 4, 16):
 			canvas.draw_line(Vector2(x, plot.position.y + 3), Vector2(x, plot.end.y - 3), Color("#d0b485"))
+	paint_south(canvas)
 	road(canvas, MAIN_ROAD, false)
 	road(canvas, CROSS_ROAD, true)
 	for x in [409, 531]:
@@ -101,6 +117,52 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		canvas.draw_rect(Rect2(757, 105, 32, 11), Color("#f39ca5"), false)
 		canvas.draw_string(ThemeDB.fallback_font, Vector2(762, 113), "KASET", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("#f5a6c2"))
 	gate_sign(canvas, GATE, "PELABUHAN BESAR" if gate_open else "PORT ROAD CLOSED", false)
+
+static func paint_south(canvas: Node2D) -> void:
+	canvas.draw_rect(Rect2(0, 552, SIZE.x, 706), Color("#77936a"))
+	canvas.draw_rect(WATERFRONT, Color("#377980"))
+	canvas.draw_rect(Rect2(0, 1247, 960, 11), Color("#c8ad7d"))
+	for x in range(9, 940, 27):
+		var y := 1269 + (x * 13) % 42
+		canvas.draw_rect(Rect2(x, y, 12, 1), Color("#71a7a0"))
+	for plot: Rect2 in [NIGHT_MARKET, Rect2(158, 887, 280, 127), Rect2(527, 888, 275, 126), Rect2(167, 1135, 643, 100)]:
+		canvas.draw_rect(plot, Color("#b5a178"))
+		canvas.draw_rect(plot.grow(-4), Color("#cbb289"))
+	canvas.draw_rect(GARDENS, Color("#4f785d"))
+	canvas.draw_rect(GARDENS.grow(-6), Color("#8fa670"))
+	canvas.draw_rect(Rect2(548, 717, 232, 13), Color("#c4b586"))
+	canvas.draw_rect(Rect2(654, 660, 15, 124), Color("#c4b586"))
+	canvas.draw_circle(Vector2(661, 723), 16, Color("#a88d65"))
+	canvas.draw_circle(Vector2(661, 723), 12, Color("#47858b"))
+	for path: Rect2 in [SOUTH_ROAD, JETTY_ROAD, WEST_LOOP, EAST_LOOP, LOWER_ROAD]:
+		canvas.draw_rect(path, Color("#5b6062"))
+	for y in [601, 842, 1077]:
+		for x in range(98, 874, 29):
+			canvas.draw_rect(Rect2(x, y, 13, 1), Color("#c9b576"))
+	for x in [113, 855]:
+		for y in range(649, 1040, 24):
+			if y < 812 or y > 873:
+				canvas.draw_rect(Rect2(x, y, 1, 11), Color("#c9b576"))
+	var signs := ["PASAR MALAM", "GERAI MAKAN", "KEDAI JAHIT", "RUMAH KEDAI", "BENGKEL BASIKAL",
+		"KEDAI ROTI", "BALAI NELAYAN", "JUALAN IKAN", "STOR JETI"]
+	var roofs := ["#a26354", "#817650", "#9e7361", "#745e71", "#617b73", "#ab804f", "#687b7c", "#547c71", "#99745f"]
+	for index in SOUTH_BLOCKS.size():
+		building(canvas, SOUTH_BLOCKS[index], Color(roofs[index]), signs[index])
+	for point: Vector2 in [Vector2(562, 693), Vector2(746, 702), Vector2(587, 776), Vector2(758, 776),
+			Vector2(42, 690), Vector2(45, 916), Vector2(784, 1025), Vector2(397, 1190), Vector2(900, 1180)]:
+		tree(canvas, point)
+	for x in [228, 408, 598, 751]:
+		canvas.draw_rect(Rect2(x, 1253, 29, 44), Color("#967654"))
+		for y in range(1258, 1297, 5):
+			canvas.draw_rect(Rect2(x, y, 29, 1), Color("#6d5541"))
+	area_sign(canvas, Vector2(184, 773), "PASAR MALAM")
+	area_sign(canvas, Vector2(573, 760), "TAMAN BAYU")
+	area_sign(canvas, Vector2(341, 1236), "JETI NELAYAN")
+
+static func area_sign(canvas: Node2D, point: Vector2, title: String) -> void:
+	canvas.draw_rect(Rect2(point, Vector2(78, 13)), INK)
+	canvas.draw_rect(Rect2(point + Vector2.ONE, Vector2(76, 11)), Color("#497355"))
+	canvas.draw_string(ThemeDB.fallback_font, point + Vector2(5, 10), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, LIGHT)
 
 static func gate_sign(canvas: Node2D, at: Vector2, title: String, left: bool) -> void:
 	var x := 14.0 if left else at.x - 85.0

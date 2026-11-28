@@ -1,5 +1,9 @@
 extends RefCounted
 
+const RESPAWN_SECONDS := 26.0
+const WALKER_HIT_RADIUS := 16.0
+const Town = preload("res://scripts/pekan_lama.gd")
+
 var traffic: Array[Dictionary] = []
 var walkers: Array[Dictionary] = []
 
@@ -23,18 +27,40 @@ func _init(port: bool) -> void:
 			walkway(Vector2(531, 160), Vector2(906, 160), 30, Color("#759d89"), 15),
 			walkway(Vector2(116, 281), Vector2(402, 281), 27, Color("#aa839e"), 131),
 			walkway(Vector2(408, 157), Vector2(408, 281), 23, Color("#8ca8b9"), 73),
-			walkway(Vector2(564, 410), Vector2(822, 410), 24, Color("#ac9a68"), 44)
+			walkway(Vector2(564, 410), Vector2(822, 410), 24, Color("#ac9a68"), 44),
+			walkway(Vector2(165, 650), Vector2(435, 650), 27, Color("#ad7281"), 35),
+			walkway(Vector2(166, 786), Vector2(438, 786), 24, Color("#9f9362"), 106),
+			walkway(Vector2(167, 653), Vector2(167, 561), 26, Color("#719db6"), 35),
+			walkway(Vector2(529, 650), Vector2(795, 650), 24, Color("#7b84a6"), 5),
+			walkway(Vector2(530, 787), Vector2(795, 787), 28, Color("#728e83"), 115),
+			walkway(Vector2(534, 1019), Vector2(796, 1019), 26, Color("#ab8d63"), 166),
+			walkway(Vector2(526, 995), Vector2(526, 1136), 29, Color("#b48179"), 65),
+			walkway(Vector2(214, 1233), Vector2(787, 1233), 22, Color("#6f9694"), 265)
 		]
+		traffic.append({"pos": Vector2(248, 581), "speed": 71.0, "color": Color("#b58063"), "loop": Town.SOUTH_ROAD})
+		traffic.append({"pos": Vector2(688, 620), "speed": -73.0, "color": Color("#6d9b88"), "loop": Town.SOUTH_ROAD})
+		traffic.append({"pos": Vector2(284, 1058), "speed": 62.0, "color": Color("#a19db4"), "loop": Town.JETTY_ROAD})
+		traffic.append({"pos": Vector2(669, 1098), "speed": -66.0, "color": Color("#be9662"), "loop": Town.JETTY_ROAD})
 
 func walkway(start: Vector2, finish: Vector2, speed: float, color: Color, offset: float) -> Dictionary:
 	return {
 		"start": start, "finish": finish, "offset": offset,
 		"pos": start.move_toward(finish, offset), "direction": start.direction_to(finish),
-		"speed": speed, "color": color, "stride": 0.0
+		"speed": speed, "color": color, "stride": 0.0, "fallen": 0.0
 	}
 
 func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
 	for walker in walkers:
+		if walker.fallen > 0.0:
+			walker.fallen = maxf(0.0, walker.fallen - dt)
+			if walker.fallen > 0.0:
+				continue
+			var spawn: Vector2 = walker.start
+			if spawn.distance_to(player) < 118.0 or spawn.distance_to(parked_saga) < 45.0:
+				walker.fallen = 1.0
+				continue
+			walker.pos = spawn
+			walker.offset = 0.0
 		var length: float = walker.start.distance_to(walker.finish)
 		var offset: float = fposmod(walker.offset + walker.speed * dt, length * 2.0)
 		var next: Vector2 = walker.start.lerp(walker.finish, 1.0 - absf(1.0 - offset / length))
@@ -47,11 +73,12 @@ func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
 		walker.stride += dt * 12.0
 	for vehicle in traffic:
 		var position: Vector2 = vehicle.pos
-		var next := Vector2(wrapf(position.x + vehicle.speed * dt, -30.0, 990.0), position.y)
+		var lane: Rect2 = vehicle.get("loop", Rect2(-30, 0, 1020, 0))
+		var next := Vector2(wrapf(position.x + vehicle.speed * dt, lane.position.x, lane.end.x), position.y)
 		var blocked := getting_closer(position, next, parked_saga, 44.0, 19.0)
 		blocked = blocked or getting_closer(position, next, player, 29.0, 13.0)
 		for walker in walkers:
-			if getting_closer(position, next, walker.pos, 31.0, 14.0):
+			if walker.fallen <= 0.0 and getting_closer(position, next, walker.pos, 31.0, 14.0):
 				blocked = true
 				break
 		for other in traffic:
@@ -61,15 +88,30 @@ func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
 		if not blocked:
 			vehicle.pos = next
 
-func blocks(position: Vector2, next: Vector2, driving: bool) -> bool:
+func blocks(position: Vector2, next: Vector2, driving: bool, allow_impact: bool = false) -> bool:
 	for vehicle in traffic:
 		if getting_closer(position, next, vehicle.pos, 31.0 if driving else 19.0, 15.0 if driving else 9.0):
 			return true
-	if driving:
+	if driving and not allow_impact:
 		for walker in walkers:
-			if next.distance_squared_to(walker.pos) < 16.0 * 16.0 and next.distance_squared_to(walker.pos) < position.distance_squared_to(walker.pos):
+			if walker.fallen <= 0.0 and getting_closer(position, next, walker.pos, WALKER_HIT_RADIUS, WALKER_HIT_RADIUS):
 				return true
 	return false
+
+func hit_walkers(start: Vector2, finish: Vector2) -> bool:
+	var hit := false
+	for walker in walkers:
+		if walker.fallen <= 0.0 and strikes(walker.pos, start, finish):
+			walker.fallen = RESPAWN_SECONDS
+			walker.direction = start.direction_to(finish)
+			hit = true
+	return hit
+
+static func strikes(point: Vector2, start: Vector2, finish: Vector2) -> bool:
+	var closest := Geometry2D.get_closest_point_to_segment(point, start, finish)
+	var offset := point - closest
+	return offset.length_squared() <= WALKER_HIT_RADIUS * WALKER_HIT_RADIUS \
+		and (finish - start).dot(point - start) >= 0.0
 
 func getting_closer(position: Vector2, next: Vector2, target: Vector2, across: float, down: float) -> bool:
 	var offset := (next - target).abs()

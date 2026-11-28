@@ -27,6 +27,7 @@ const MANIFEST_PAY := 220
 const CANTEEN_PRICE := 180
 const DOCK_SHIFT_PAY := 65
 const MAX_HEALTH := 5
+const LETHAL_CAR_SPEED := 115.0
 const DODGE_DURATION := 0.18
 const DODGE_COOLDOWN := 0.66
 const DODGE_SPEED := 245.0
@@ -309,12 +310,19 @@ func drive_car(move: Vector2, dt: float) -> void:
 	if car_velocity.length_squared() > 4.0:
 		car_angle = lerp_angle(car_angle, car_velocity.angle(), minf(1.0, dt * 13.0))
 	var step := car_velocity * dt
+	var struck := false
+	var life := current_life()
 	for axis in [Vector2.RIGHT, Vector2.DOWN]:
 		var movement := step.project(axis)
 		if movement.is_zero_approx():
 			continue
 		var next := car_p + movement
-		if open_at(next, 13.0) and not current_life().blocks(car_p, next, true):
+		var fast_enough := absf(car_velocity.dot(axis)) >= LETHAL_CAR_SPEED
+		if open_at(next, 13.0) and not life.blocks(car_p, next, true, fast_enough):
+			if fast_enough and life.hit_walkers(car_p, next):
+				struck = true
+			if fast_enough and hit_fighters_with_car(car_p, next):
+				struck = true
 			car_p = next
 		else:
 			if car_velocity.length() > 90.0 and bump_remaining <= 0.0:
@@ -323,6 +331,18 @@ func drive_car(move: Vector2, dt: float) -> void:
 				show_notice("Bump! Watch the road.")
 			car_velocity -= car_velocity.project(axis)
 	p = car_p
+	if struck:
+		car_velocity *= 0.62
+		game_audio.play_effect(GameAudio.Effect.IMPACT)
+		finish_brawl_if_clear()
+
+func hit_fighters_with_car(start: Vector2, finish: Vector2) -> bool:
+	var struck := false
+	for index in range(foes.size() - 1, -1, -1):
+		if StreetLife.strikes(foes[index].pos, start, finish):
+			foes.remove_at(index)
+			struck = true
+	return struck
 
 func slide(position: Vector2, step: Vector2, radius: float) -> Vector2:
 	var horizontal := position + Vector2(step.x, 0)
@@ -831,6 +851,9 @@ func attack() -> void:
 		foe.phase_time = maxf(0.34, foe.phase_time)
 		foe.pos = slide(foe.pos, offset.normalized() * (8.0 if foe.kind == Fighter.Kind.HEAVY else 13.0), 5.0)
 	game_audio.play_effect(effect)
+	finish_brawl_if_clear()
+
+func finish_brawl_if_clear() -> void:
 	if not foes.is_empty():
 		return
 	if dock_brawl_active:
@@ -1024,7 +1047,8 @@ func show_notice(message: String) -> void:
 	notice_time = 1.8
 
 func camera_target() -> Vector2:
-	return (p - VIEW / 2).clamp(Vector2.ZERO, Town.SIZE - VIEW)
+	var size := Port.SIZE if district == District.PORT else Town.SIZE
+	return (p - VIEW / 2).clamp(Vector2.ZERO, size - VIEW)
 
 func track_trade_chapter() -> bool:
 	if job != Job.PORT_STORY_DONE or trade_stage == Terms.Stage.COMPLETE:
@@ -1167,7 +1191,13 @@ func draw_world_actors(origin: Vector2) -> void:
 				draw_set_transform(-origin)
 			"walker":
 				var walker: Dictionary = actor.walker
-				Town.person(self, point, walker.color, walker.direction, walker.stride)
+				if walker.fallen > 0.0:
+					# Rotate the existing pixel sprite onto the ground.
+					draw_set_transform(point - origin, walker.direction.angle() + PI / 2.0)
+					Town.person(self, Vector2(0, 8), walker.color.darkened(0.15), Vector2.DOWN)
+					draw_set_transform(-origin)
+				else:
+					Town.person(self, point, walker.color, walker.direction, walker.stride)
 			"player":
 				draw_ah_hock(point, origin)
 			"foe":

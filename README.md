@@ -56,8 +56,14 @@ controls below.
    on the contract. Missed deadlines and mid-run reloads return the job to
    the loading stop.
 
-Pekan Lama and Pelabuhan Besar have traffic and walkers. The Saga accelerates,
-coasts and slows when it hits a barrier or vehicle. Crossing the district road
+Pekan Lama extends south into Pasar Malam, Taman Bayu and the fishing jetty.
+The southern loops connect to the original streets, with more traffic and
+pedestrians along the way. The original road to Pelabuhan Besar still leaves
+from the east end of the main street.
+
+The Saga accelerates, coasts and slows after an impact. A sufficiently fast
+hit can kill pedestrians and defeat street fighters. Pedestrians respawn after
+a delay, away from Ah Hock. Story contacts remain available for missions. Crossing the district road
 on foot leaves the Saga where you parked it. Follow the gold arrow to the next
 story destination.
 

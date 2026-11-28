@@ -24,35 +24,41 @@ var parked_here := false
 var target := Vector2.ZERO
 
 func draw(canvas: Node2D, bounds: Rect2, detailed: bool = false) -> void:
+	var size := Port.SIZE if port else Town.SIZE
+	var fitted := (size * minf(bounds.size.x / size.x, bounds.size.y / size.y)).round()
+	bounds = Rect2((bounds.get_center() - fitted / 2.0).round(), fitted)
 	canvas.draw_rect(bounds, WATER)
-	var land := Port.LAND if port else Rect2(0, 48, Town.SIZE.x, Town.SIZE.y - 48)
-	canvas.draw_rect(project_rect(land, bounds), LAND)
-	var roads := [Port.MAIN_ROAD, Port.DOCK_ROAD] if port else [Town.MAIN_ROAD, Town.CROSS_ROAD]
+	var land := Port.LAND if port else Rect2(0, 48, Town.SIZE.x, Town.WATERFRONT.position.y - 48)
+	canvas.draw_rect(project_rect(land, bounds, size), LAND)
+	var roads := [Port.MAIN_ROAD, Port.DOCK_ROAD] if port else Town.ROADS
 	for road: Rect2 in roads:
-		canvas.draw_rect(project_rect(road, bounds), ROAD)
-	var blocks := Port.BLOCKS if port else Town.BLOCKS
+		canvas.draw_rect(project_rect(road, bounds, size), ROAD)
+	var blocks := Port.BLOCKS if port else Town.BLOCKS + Town.SOUTH_BLOCKS
 	for block: Rect2 in blocks:
-		canvas.draw_rect(project_rect(block, bounds), BLOCK)
+		canvas.draw_rect(project_rect(block, bounds, size), BLOCK)
 	if port:
-		canvas.draw_rect(project_rect(Port.SPARRING_YARD, bounds), Color("#655d51"), false)
+		canvas.draw_rect(project_rect(Port.SPARRING_YARD, bounds, size), Color("#655d51"), false)
+	else:
+		canvas.draw_rect(project_rect(Town.GARDENS, bounds, size), Color("#567458"))
+		canvas.draw_rect(project_rect(Town.NIGHT_MARKET, bounds, size), Color("#765c50"), false)
 	canvas.draw_rect(bounds, BORDER, false)
 
 	var gate := Port.GATE if port else Town.GATE
 	if unlocked:
-		var gate_pos := project_point(gate, bounds)
+		var gate_pos := project_point(gate, bounds, size)
 		draw_marker(canvas, gate_pos, Marker.GATE, detailed)
 	if target != Vector2.ZERO:
-		draw_marker(canvas, project_point(target, bounds), Marker.OBJECTIVE, detailed)
+		draw_marker(canvas, project_point(target, bounds, size), Marker.OBJECTIVE, detailed)
 	if parked_here:
-		draw_marker(canvas, project_point(vehicle, bounds), Marker.VEHICLE, detailed)
-	draw_marker(canvas, project_point(player, bounds), Marker.PLAYER, detailed, heading)
+		draw_marker(canvas, project_point(vehicle, bounds, size), Marker.VEHICLE, detailed)
+	draw_marker(canvas, project_point(player, bounds, size), Marker.PLAYER, detailed, heading)
 
-static func project_point(point: Vector2, bounds: Rect2) -> Vector2:
-	return (bounds.position + point / Town.SIZE * bounds.size).round()
+static func project_point(point: Vector2, bounds: Rect2, size: Vector2) -> Vector2:
+	return (bounds.position + point / size * bounds.size).round()
 
-static func project_rect(block: Rect2, bounds: Rect2) -> Rect2:
-	var top_left := project_point(block.position, bounds)
-	return Rect2(top_left, project_point(block.end, bounds) - top_left)
+static func project_rect(block: Rect2, bounds: Rect2, size: Vector2) -> Rect2:
+	var top_left := project_point(block.position, bounds, size)
+	return Rect2(top_left, project_point(block.end, bounds, size) - top_left)
 
 static func draw_marker(canvas: Node2D, at: Vector2, marker: Marker, large: bool, direction: Vector2 = Vector2.UP) -> void:
 	var size := 5.0 if large else 3.0
