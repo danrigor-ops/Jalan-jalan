@@ -1,5 +1,6 @@
 extends Node2D
 
+const CrimeWorld = preload("res://scripts/crime_world.gd")
 const ComingHome = preload("res://scripts/coming_home.gd")
 const Town = preload("res://scripts/pekan_lama.gd")
 const Port = preload("res://scripts/pelabuhan_besar.gd")
@@ -154,6 +155,7 @@ var map_open := false
 var navigation := NavigationMap.new()
 var game_audio := GameAudio.new()
 var chapter := ComingHome.new()
+var crime := CrimeWorld.new()
 
 func _ready() -> void:
 	add_child(game_audio)
@@ -164,6 +166,10 @@ func _ready() -> void:
 	bind("interact", [KEY_E, KEY_ENTER])
 	bind("vehicle", [KEY_F])
 	bind("attack", [KEY_SPACE])
+	var mouse_attack := InputEventMouseButton.new()
+	mouse_attack.button_index = MOUSE_BUTTON_LEFT
+	if not InputMap.action_has_event("attack",mouse_attack):
+		InputMap.action_add_event("attack",mouse_attack)
 	bind("dodge", [KEY_SHIFT])
 	bind("collect", [KEY_R])
 	bind("ledger", [KEY_TAB])
@@ -172,7 +178,13 @@ func _ready() -> void:
 	bind("trade_charter", [KEY_1, KEY_KP_1])
 	bind("trade_contract", [KEY_2, KEY_KP_2])
 	bind("mission_board", [KEY_J])
+	bind("hold_up", [KEY_G])
+	bind("weapon", [KEY_Q])
+	bind("buy_arms", [KEY_B])
+	bind("street_help", [KEY_H])
+	bind("cash_chase", [KEY_N])
 	load_checkpoint()
+	crime.setup(self)
 	chapter.registry.sync_legacy(self)
 	camera = camera_target()
 
@@ -187,12 +199,17 @@ func bind(action: String, keys: Array) -> void:
 
 func enter_game() -> void:
 	title_open = false
-	if job == Job.MEET_LIM:
-		say("AH HOCK", [
-			"RM237. A Saga that rattles. And a shop I haven't seen in years.",
-			"I told Lim I'd stay until the place was steady again.",
-			"Same coffee smell. Somehow that's the difficult part."
-		])
+	if front_menu.start_action == "opening":
+		if crime.heat > 0:
+			show_notice("Lose your current wanted level first. H street guide.")
+			return
+		if chapter.running():
+			chapter.abandon(self)
+		crime.sync_car(self)
+		driving = false
+		crime.opening.start(self)
+	else:
+		show_notice("H street guide / F steal cars / Q weapons / G hold-ups")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if title_open and (event is InputEventMouseMotion or event is InputEventMouseButton):
@@ -207,7 +224,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			enter_game()
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
-		if chapter.modal() and dialog.is_empty():
+		if crime.help_open:
+			crime.help_open = false
+		elif chapter.modal() and dialog.is_empty():
 			chapter.board_open = false
 			chapter.panel = ""
 		elif trade_decision_open and dialog.is_empty():
@@ -221,8 +240,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if paused:
 		return
+	if event.is_action("street_help") and dialog.is_empty():
+		crime.help_open = not crime.help_open
+		return
+	if crime.help_open:
+		return
 	if chapter.modal() and dialog.is_empty():
 		handle_chapter_input(event)
+		return
+	if event.is_action("mission_board") and crime.opening.running():
+		show_notice("Finish the cash chase first. H opens the street guide.")
 		return
 	if event.is_action("mission_board") and dialog.is_empty() and not ledger_open and not map_open and not trade_decision_open:
 		chapter.board_open = true
@@ -247,7 +274,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.is_action("interact"):
 			dialog.pop_front()
 		return
-	if event.is_action("interact"):
+	if event.is_action("weapon"):
+		crime.cycle_weapon(self)
+	elif event.is_action("hold_up"):
+		crime.hold_up(self)
+	elif event.is_action("buy_arms"):
+		crime.buy(self)
+	elif event.is_action("cash_chase"):
+		if district == District.TOWN and p.distance_to(SHOP) < 50:
+			crime.opening.start(self)
+		else:
+			show_notice("N at Lim's starts the cash chase. H street guide.")
+	elif event.is_action("interact"):
 		interact()
 	elif event.is_action("vehicle"):
 		toggle_car()
@@ -284,7 +322,7 @@ func handle_chapter_input(event: InputEvent) -> void:
 		chapter.choice(self, number)
 
 func _physics_process(dt: float) -> void:
-	var subdued := paused or ledger_open or map_open or trade_decision_open or chapter.modal() or not dialog.is_empty()
+	var subdued := crime.help_open or paused or ledger_open or map_open or trade_decision_open or chapter.modal() or not dialog.is_empty()
 	if not title_open and not subdued:
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
@@ -295,16 +333,26 @@ func _physics_process(dt: float) -> void:
 		bump_remaining = maxf(0.0, bump_remaining - dt)
 		dodge_cooldown = maxf(0.0, dodge_cooldown - dt)
 		if chapter.room.is_empty():
-			current_life().tick(dt, car_p if car_district == district else AWAY, p)
-		move_player(dt)
+			current_life().tick(dt, car_p if car_district == district else AWAY, p, crime.parked_positions(self))
+		if crime.hit_stop > 0:
+			crime.hit_stop = maxf(0.0,crime.hit_stop-dt)
+		else:
+			move_player(dt)
+		if not driving and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
+			var aim := get_viewport().get_mouse_position() + camera - p
+			if aim.length() > 2: facing = aim.normalized()
+		if not driving and Input.is_action_pressed("attack"):
+			attack()
 		tick_business(dt)
 		chapter.tick(self, dt)
+		crime.tick(self, dt)
 		if dock_brawl_active and not Port.SPARRING_YARD.grow(16.0).has_point(p):
 			finish_dock_brawl(false)
 		elif not foes.is_empty():
 			update_foes(dt)
 		dodge_time = maxf(0.0, dodge_time - dt)
 	game_audio.update_mix(dt, district, not title_open, subdued, driving, car_velocity.length())
+	game_audio.wanted_mix(crime.heat > 0 and not title_open and not subdued, dt)
 	camera = camera.lerp(camera_target(), minf(1.0, dt * 10.0))
 	queue_redraw()
 
@@ -355,7 +403,13 @@ func drive_car(move: Vector2, dt: float) -> void:
 	var acceleration := 1050.0 if move.is_zero_approx() else 820.0
 	if storm.is_raining():
 		acceleration *= 0.83
-	car_velocity = car_velocity.move_toward(move * 220.0, acceleration * dt)
+	var max_speed := crime.speed(self)
+	if not chapter.van_in_use and crime.fleet[crime.active_car].hp <= 0:
+		max_speed = 0.0
+	if Input.is_action_pressed("dodge"):
+		max_speed *= 0.42
+		acceleration *= 2.2
+	car_velocity = car_velocity.move_toward(move * max_speed, acceleration * dt)
 	if car_velocity.length_squared() > 4.0:
 		car_angle = lerp_angle(car_angle, car_velocity.angle(), minf(1.0, dt * 13.0))
 	var step := car_velocity * dt
@@ -367,17 +421,21 @@ func drive_car(move: Vector2, dt: float) -> void:
 			continue
 		var next := car_p + movement
 		var fast_enough := absf(car_velocity.dot(axis)) >= LETHAL_CAR_SPEED
-		if open_at(next, 13.0) and not life.blocks(car_p, next, true, fast_enough):
+		if open_at(next, 13.0) and not life.blocks(car_p, next, true, fast_enough) and not crime.blocks(self, car_p, next):
 			if fast_enough and life.hit_walkers(car_p, next):
 				struck = true
+				crime.report(self,3,"Pedestrian hit")
 			if fast_enough and hit_fighters_with_car(car_p, next):
 				struck = true
+			if fast_enough:
+				crime.ram_police(self,car_p,next)
 			car_p = next
 		else:
 			if car_velocity.length() > 90.0 and bump_remaining <= 0.0:
 				bump_remaining = 0.35
 				game_audio.play_effect(GameAudio.Effect.BUMP)
-				show_notice("Bump! Watch the road.")
+				crime.damage_car(self,car_velocity.length()/15.0)
+				crime.flash(car_p,"CRASH",GOLD)
 			car_velocity -= car_velocity.project(axis)
 	p = car_p
 	if struck:
@@ -389,6 +447,7 @@ func hit_fighters_with_car(start: Vector2, finish: Vector2) -> bool:
 	var struck := false
 	for index in range(foes.size() - 1, -1, -1):
 		if StreetLife.strikes(foes[index].pos, start, finish):
+			crime.defeated(self,foes[index].pos)
 			foes.remove_at(index)
 			struck = true
 	return struck
@@ -406,6 +465,8 @@ func toggle_car() -> void:
 	if dock_brawl_active or dodge_time > 0.0:
 		return
 	if chapter.toggle_vehicle(self):
+		return
+	if crime.toggle_vehicle(self):
 		return
 	if not driving:
 		if car_district == district and p.distance_to(car_p) <= 29.0:
@@ -430,7 +491,7 @@ func cross_gate() -> void:
 		show_notice("Finish this Coming Home job or leave it with J.")
 		return
 	if district == District.TOWN:
-		if job < Job.PORT_CONTACT:
+		if job < Job.PORT_CONTACT and not crime.opening.done:
 			show_notice("Port access is closed. Follow the story to get a pass.")
 			return
 		district = District.PORT
@@ -447,6 +508,8 @@ func cross_gate() -> void:
 
 func interact() -> void:
 	if dock_brawl_active or dodge_time > 0.0:
+		return
+	if crime.interact(self):
 		return
 	if chapter.interact(self):
 		return
@@ -895,14 +958,19 @@ func reset_fight_controls() -> void:
 func attack() -> void:
 	if swing_time > 0.0 or dodge_time > 0.0:
 		return
+	if crime.fire(self):
+		return
 	attack_direction = facing
-	swing_time = 0.27
+	swing_time = 0.22
 	hit_time = 0.15
 	var effect := GameAudio.Effect.PUNCH
+	var reach := 39.0 if crime.weapon == 1 else 29.0
+	var damage := 2 if crime.weapon == 1 else 1
+	crime.melee(self,reach,damage)
 	for index in range(foes.size() - 1, -1, -1):
 		var foe := foes[index]
 		var offset := foe.pos - p
-		if offset.length() > 29.0 or (offset.length() > 8.0 and attack_direction.dot(offset.normalized()) < 0.38):
+		if not crime.visible(self,p,foe.pos) or offset.length() > reach or (offset.length() > 8.0 and attack_direction.dot(offset.normalized()) < 0.38):
 			continue
 		if foe.guarding():
 			foe.guard_flash = 0.19
@@ -910,8 +978,10 @@ func attack() -> void:
 				effect = GameAudio.Effect.GUARD
 			continue
 		effect = GameAudio.Effect.IMPACT
-		foe.hp -= 1
+		foe.hp -= damage
+		crime.flash(foe.pos,"HIT",GOLD)
 		if foe.hp <= 0:
+			crime.defeated(self,foe.pos)
 			foes.remove_at(index)
 			continue
 		foe.hit_flash = 0.16
@@ -923,6 +993,8 @@ func attack() -> void:
 
 func finish_brawl_if_clear() -> void:
 	if not foes.is_empty():
+		return
+	if crime.fight_finished(self):
 		return
 	if chapter.fight_finished(self):
 		return
@@ -1004,7 +1076,9 @@ func take_hit(foe: Fighter) -> bool:
 	step_on_foot(foe.pos.direction_to(p) * (19.0 if foe.kind == Fighter.Kind.HEAVY else 12.0))
 	if health > 0:
 		return false
-	if chapter.active == "M06":
+	if crime.opening.running() or crime.turf_fight or crime.heat > 0:
+		crime.busted(self,"WASTED")
+	elif chapter.active == "M06":
 		chapter.retry_closing(self)
 	elif dock_brawl_active:
 		finish_dock_brawl(false)
@@ -1047,6 +1121,7 @@ func save_checkpoint() -> void:
 	if chapter.van_in_use:
 		chapter.van_position = car_p
 	chapter.save_to(save)
+	crime.save_to(self,save)
 	var error := save.save(SAVE_PATH + ".tmp")
 	if error == OK:
 		error = DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
@@ -1058,10 +1133,10 @@ func load_checkpoint() -> void:
 	if save.load(SAVE_PATH) != OK:
 		return
 	var checkpoint := int(save.get_value("progress", "job", Job.MEET_LIM))
-	if checkpoint < Job.BUY_AWNING or checkpoint > Job.PORT_STORY_DONE or checkpoint == Job.RUN_TO_DEPOT:
+	if checkpoint < Job.MEET_LIM or checkpoint > Job.PORT_STORY_DONE or checkpoint == Job.RUN_TO_DEPOT:
 		return
 	job = checkpoint as Job
-	var default_cash := 237 + DELIVERY_PAY
+	var default_cash := 237 + (DELIVERY_PAY if job >= Job.BUY_AWNING else 0)
 	if job >= Job.AWNING_READY:
 		default_cash -= AWNING_PRICE
 	if job >= Job.REPORT_TO_LIM:
@@ -1089,6 +1164,7 @@ func load_checkpoint() -> void:
 	if canteen_owned:
 		load_till(save, canteen_till, "canteen_level", "canteen_cash")
 	load_location(save)
+	crime.load_from(self, save)
 	chapter.load_from(self, save)
 
 func load_till(save: ConfigFile, till: Till, level_key: String, cash_key: String) -> void:
@@ -1097,7 +1173,7 @@ func load_till(save: ConfigFile, till: Till, level_key: String, cash_key: String
 	till.cash = clampi(int(save.get_value("progress", cash_key, 0)), 0, till.capacity)
 
 func load_location(save: ConfigFile) -> void:
-	var port_unlocked := job >= Job.PORT_CONTACT
+	var port_unlocked := job >= Job.PORT_CONTACT or bool(save.get_value("crime","opening_done",false))
 	if port_unlocked and int(save.get_value("location", "district", 0)) == District.PORT:
 		district = District.PORT
 		p = Port.GATE + Vector2(40, 0)
@@ -1123,7 +1199,7 @@ func say(who: String, lines: Array[String]) -> void:
 
 func show_notice(message: String) -> void:
 	notice = message
-	notice_time = 1.8
+	notice_time = 4.0
 
 func camera_target() -> Vector2:
 	if not chapter.room.is_empty():
@@ -1142,6 +1218,8 @@ func track_high_water() -> bool:
 	return storm.stage != HighWater.Stage.BRIEFING or dock_shift == DockShift.IDLE
 
 func objective_position() -> Vector2:
+	if crime.opening.running() or crime.smuggling:
+		return crime.objective(self) if district == District.TOWN else Port.GATE
 	if chapter.tracking(self):
 		return chapter.target(self)
 	if track_high_water():
@@ -1220,6 +1298,7 @@ func _draw() -> void:
 		draw_attack_tell(foe)
 	draw_world_actors(origin)
 	chapter.paint_chase(self, origin)
+	crime.paint_world(self,origin)
 	draw_set_transform(Vector2.ZERO)
 	if storm.is_raining():
 		HighWater.draw_rain(self, VIEW, clock)
@@ -1227,7 +1306,9 @@ func _draw() -> void:
 	draw_interface()
 	if minimap_visible():
 		draw_minimap()
-	if chapter.modal() and dialog.is_empty():
+	if crime.help_open:
+		crime.paint_hud(self)
+	elif chapter.modal() and dialog.is_empty():
 		chapter.draw_panel(self)
 	elif trade_decision_open and dialog.is_empty():
 		draw_trade_decision()
@@ -1282,7 +1363,8 @@ func draw_world_actors(origin: Vector2) -> void:
 				if chapter.van_in_use:
 					chapter.draw_van(self, point, car_angle, origin)
 				else:
-					Town.car(self, point - origin, car_angle)
+					var vehicle: Dictionary = crime.fleet[crime.active_car]
+					Town.car(self, point - origin, car_angle, vehicle.get("color",CrimeWorld.CAR_COLORS[vehicle.model]),vehicle.model == 0)
 					draw_set_transform(-origin)
 				if driving and bump_remaining > 0.1:
 					draw_rect(Rect2(point - Vector2(2, 15), Vector2(4, 4)), GOLD)
@@ -1328,6 +1410,11 @@ func draw_ah_hock(point: Vector2, origin: Vector2) -> void:
 		var direction := attack_direction if hit_time > 0.0 else facing
 		var action := AhHockSprite.Action.PUNCH if hit_time > 0.0 else AhHockSprite.Action.MOVE
 		AhHockSprite.paint(self, point, origin, direction, stride, action)
+	if crime.weapon > 0 and not driving:
+		var hand := point-origin+facing*7-Vector2(0,9)
+		draw_set_transform(Vector2.ZERO)
+		draw_line(hand,hand+facing*(13 if crime.weapon == 1 else 7),GOLD if crime.weapon == 1 else Color("#788898"),3)
+		draw_set_transform(-origin)
 	if hit_time > 0.0:
 		var start := attack_direction.angle() - 1.15
 		draw_arc(point - Vector2(0, 8), 18, start, start + 2.3, 12, CREAM, 2)
@@ -1379,6 +1466,8 @@ func draw_objective_marker(origin: Vector2) -> void:
 	]), GOLD)
 
 func objective_text() -> String:
+	if not crime.text().is_empty():
+		return crime.text()
 	if chapter.tracking(self):
 		return chapter.text()
 	var objective: String = OBJECTIVES[job]
@@ -1402,7 +1491,7 @@ func objective_text() -> String:
 func draw_interface() -> void:
 	panel(Rect2(8, 7, 327, 35))
 	label(Vector2(17, 20), district_label(district), 10, GOLD)
-	label(Vector2(17, 34), objective_text(), 12)
+	label(Vector2(17, 34), objective_text(), 10 if crime.opening.running() or crime.smuggling else 12)
 	if job == Job.RUN_TO_DEPOT or storm.running():
 		var seconds := storm.remaining if storm.running() else route_remaining
 		var timer_color := GOLD if seconds > 5.0 else Color("#ffa094")
@@ -1429,7 +1518,7 @@ func draw_interface() -> void:
 			prompt = "F  Enter / leave van    E  Cargo action    J  Jobs"
 	elif at_gate():
 		prompt = "E  To Pekan Lama" if district == District.PORT else "E  To Pelabuhan Besar"
-		if job < Job.PORT_CONTACT:
+		if job < Job.PORT_CONTACT and not crime.opening.done:
 			prompt = "Port road closed"
 	elif at_high_water_stop():
 		match storm.stage:
@@ -1473,15 +1562,44 @@ func draw_interface() -> void:
 	if till != null and job >= Job.PORT_CONTACT and till.level == 0:
 		var upgrade_prompt := "U  %s RM%d" % [till.upgrade_name, till.upgrade_price]
 		prompt = upgrade_prompt if prompt.is_empty() else prompt + "   ·   " + upgrade_prompt
+	if chapter.room.is_empty() and not chapter.running() and not dock_brawl_active:
+		var street_context := false
+		if district == District.TOWN:
+			for site: Vector2 in [CrimeWorld.DEALER,CrimeWorld.CHOP,CrimeWorld.SMUGGLE,CrimeWorld.TURF]:
+				street_context = street_context or p.distance_to(site) < 34
+			street_context = street_context or crime.closest_store(self) >= 0
+			street_context = street_context or (p.distance_to(SHOP) < 27 and (crime.heat > 0 or health < MAX_HEALTH))
+		if prompt.is_empty() or driving or street_context:
+			prompt = crime.prompt(self)
+		if crime.opening.running():
+			match crime.opening.stage:
+				CrimeWorld.Opening.Stage.FIGHT:
+					prompt = "Hold SPACE / left mouse attack / SHIFT dodge"
+				CrimeWorld.Opening.Stage.CHASE:
+					prompt = crime.prompt(self) if driving else "F take the marked car, then ram the red getaway car"
+				CrimeWorld.Opening.Stage.BAG:
+					prompt = "F exit / E pick up the cash bag"
+				_:
+					prompt = crime.opening.text()
 	if notice_time > 0.0:
 		prompt = notice
 	if not dialog.is_empty():
 		draw_dialogue()
 	elif not prompt.is_empty():
-		var width := ThemeDB.fallback_font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var left := floorf((VIEW.x - width) / 2.0)
-		panel(Rect2(left - 9, 239, width + 18, 21))
-		label(Vector2(left, 253), prompt, 11)
+		var rows: Array[String] = [""]
+		for word: String in prompt.split(" "):
+			var candidate := rows[-1] + (" " if not rows[-1].is_empty() else "") + word
+			if ThemeDB.fallback_font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x > 430:
+				rows.append(word)
+			else:
+				rows[-1] = candidate
+		var height := rows.size()*13+8
+		panel(Rect2(15,264-height,450,height))
+		for i in rows.size():
+			label(Vector2(24,264-height+14+i*13),rows[i],10)
+
+	if not crime.help_open:
+		crime.paint_hud(self)
 
 func draw_dialogue() -> void:
 	panel(Rect2(12, 193, 456, 69))
@@ -1500,11 +1618,11 @@ func district_label(place: District) -> String:
 	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
 
 func minimap_visible() -> bool:
-	return chapter.room.is_empty() and not chapter.modal() and not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
+	return not crime.help_open and chapter.room.is_empty() and not chapter.modal() and not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
 
 func configure_navigation() -> void:
 	navigation.port = district == District.PORT
-	navigation.unlocked = job >= Job.PORT_CONTACT
+	navigation.unlocked = job >= Job.PORT_CONTACT or crime.opening.done
 	navigation.player = p
 	navigation.heading = Vector2.from_angle(car_angle) if driving else facing
 	navigation.parked_here = car_district == district and not driving
@@ -1512,6 +1630,7 @@ func configure_navigation() -> void:
 	if chapter.van_in_use:
 		navigation.parked_here = chapter.saga_district == district
 		navigation.vehicle = chapter.saga_position
+	navigation.extra_points = crime.map_points(self)
 	navigation.target = Port.SPARRING_YARD.get_center() if dock_brawl_active else objective_position()
 
 func draw_minimap() -> void:
@@ -1530,11 +1649,11 @@ func draw_full_map() -> void:
 
 	draw_line(Vector2(327, 64), Vector2(327, 223), Color("#8f8366"))
 	map_legend_row(81, NavigationMap.Marker.PLAYER, "Ah Hock")
-	map_legend_row(103, NavigationMap.Marker.VEHICLE, "Parked Saga")
+	map_legend_row(103, NavigationMap.Marker.VEHICLE, "Parked vehicle")
 	map_legend_row(125, NavigationMap.Marker.OBJECTIVE, "Active objective")
 	map_legend_row(147, NavigationMap.Marker.GATE, "District road")
 	label(Vector2(337, 176), "PORT ROAD", 8, GOLD)
-	if job < Job.PORT_CONTACT:
+	if job < Job.PORT_CONTACT and not crime.opening.done:
 		label(Vector2(337, 191), "Closed", 10)
 	elif district == District.TOWN:
 		label(Vector2(337, 191), "East to the port", 10)

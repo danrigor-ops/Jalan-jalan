@@ -5,9 +5,12 @@ Ah Hock comes home to a struggling family kopitiam, a rusty Proton Saga,
 and RM237 in his pocket.
 
 Import `project.godot` in Godot and press **F5**. The project uses GDScript
-and the Compatibility renderer. The title screen shows **Start game** on
-a fresh save and **Continue** once a checkpoint exists. Use W/S, the arrow
-keys, or the mouse to select a menu item.
+and the Compatibility renderer. Choose **Cash chase** for the new action opening,
+**Continue / Free roam** for the saved sandbox, or **Controls**. Use W/S, the
+arrow keys, or the mouse to select a menu item. The cash chase replaces the
+old first-delivery introduction on its first clear; other campaign milestones
+remain available. Selecting it can leave an unfinished Coming Home job, which
+can be selected again from J.
 
 Ah Hock's world sprite has directional idle, walking, punch, and dodge
 poses, plus a hit reaction. These use the existing movement and combat
@@ -17,15 +20,61 @@ controls below.
 | --- | --- |
 | WASD or arrow keys | Walk or steer |
 | E or Enter | Interact, advance dialogue, or cross between districts at a road sign |
-| F | Enter or exit the Proton Saga |
-| Space | Punch on foot |
-| Shift | Dodge in your movement direction, or in the direction you face |
+| F | Enter, steal or exit a nearby vehicle |
+| Hold Space / left mouse | Attack with the selected weapon; mouse aims |
+| Shift | Dodge on foot / handbrake while driving |
 | R | Collect takings at the business you are visiting |
 | U | Buy a displayed business upgrade |
 | Tab | Open the business ledger |
 | M | Open or close the district map |
 | J | Open the Coming Home mission board |
-| Escape | Pause or close the ledger |
+| Q | Cycle fists, bought bat and bought pistol |
+| Hold G | Rob a nearby cashbox; G also mugs passersby or challenges a crew |
+| B | Buy equipment at the back-alley arms dealer |
+| H | Open or close the street guide |
+| N | Start or replay the cash chase near Lim, when free of other encounters |
+| Escape | Pause or close a panel |
+
+## Crime sandbox
+
+Start with **Cash chase**. Fight Lim's collectors, take a car, ram the red
+getaway vehicle three times, recover the money, lose the police, and return
+to the kopitiam. The first clear pays RM180; replays are practice. This opens
+the port road and joins the old campaign at the awning purchase.
+
+- Three vehicle classes have different top speeds. Theft includes parked
+  vehicles and moving traffic. Cars take collision damage, slow down when
+  badly damaged, and stop when wrecked. Shift brakes sharply for turns.
+- Hold G at the grocery, pharmacy or market cashbox for three seconds to
+  take RM85. Cashboxes refill after 120 seconds. A passerby can be mugged
+  once per session for RM10. Witnesses flee and report crimes.
+- Reported crimes create up to three wanted levels. Police respond, navigate
+  around buildings, ram vehicles and pursue on foot. Break line of sight
+  for 18 seconds, or enter Lim's safehouse with E after five unseen seconds.
+  A visible chase cannot be cleared by entering the safehouse. Wanted status
+  survives reloading. Armed crimes and attacking police escalate the response.
+- The arms dealer is in the alley west of the main crossroads. B first buys
+  a bat for RM70, then a pistol with 12 rounds for RM220, then 12 rounds for
+  RM35. Q switches weapons. Bullets stop at buildings. Street crates break
+  and drop cash; defeated opponents drop cash too.
+- Deliver stolen vehicles to the chop shop below the gardens for RM90–150,
+  after losing police. Chan repairs and resprays nearby cars for RM45. A
+  respray does not end an active police search.
+- Take contraband from the fishing jetty to the market in 65 seconds for
+  RM180. The buyer refuses delivery while police are searching. G challenges
+  the crew near the gardens; winning claims a racket that accumulates RM15
+  every 45 seconds, up to RM150. E collects it there.
+- Arrest or defeat returns Ah Hock to Lim, costs 15% of cash (minimum RM30,
+  capped by cash held), and confiscates ammunition. Campaign milestones,
+  equipment ownership and earned businesses remain. Wrecked cars can also
+  lead to arrest if the player stays surrounded.
+
+H describes the activities; M marks dealers, the chop shop, jetty, crew,
+robbery cashboxes, safehouse and responding police. Existing jobs and the
+new opening cannot run simultaneously. New active encounters restart after
+an interruption; earned progress is saved.
+
+See [the gameplay notes](docs/CRIME_SANDBOX.md) for scope and verification.
 
 ## Story and districts
 

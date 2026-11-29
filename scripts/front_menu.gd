@@ -8,16 +8,17 @@ const INK := Color("#17262e")
 const PAPER := Color("#fff0cf")
 const GOLD := Color("#fac97d")
 const MINT := Color("#a1d5b5")
-const BUTTONS := [Rect2(32, 166, 156, 26), Rect2(32, 197, 156, 26)]
+const BUTTONS := [Rect2(32, 155, 156, 24), Rect2(32, 185, 156, 24), Rect2(32, 215, 156, 24)]
 const CONTROLS_BACK := Rect2(43, 215, 125, 25)
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
-	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Punch / dodge"],
-	["R / U", "Collect takings / upgrade business"], ["M / TAB / J", "Map / business ledger / mission board"],
-	["ESC", "Pause or close a panel"]
+	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Attack / dodge or handbrake"],
+	["Q / G / B", "Weapon / hold-up / buy arms"], ["M / TAB / J", "Map / business ledger / mission board"],
+	["H / N / ESC", "Street guide / cash chase / pause"]
 ]
 
 var selected := 0
+var start_action := "opening"
 var controls := false
 
 func key(event: InputEventKey) -> bool:
@@ -26,7 +27,7 @@ func key(event: InputEventKey) -> bool:
 			controls = false
 		return false
 	if event.is_action("north") or event.is_action("south"):
-		selected = 1 - selected
+		selected = posmod(selected + (-1 if event.is_action("north") else 1), 3)
 	elif event.is_action("interact") or event.is_action("attack"):
 		return activate()
 	return false
@@ -46,7 +47,8 @@ func point(event: InputEvent) -> bool:
 	return false
 
 func activate() -> bool:
-	if selected == 0:
+	if selected < 2:
+		start_action = "opening" if selected == 0 else "continue"
 		return true
 	controls = true
 	return false
@@ -62,8 +64,9 @@ func paint(canvas: Node2D, has_save: bool) -> void:
 	type(canvas, Vector2(33, 36), "BANDAR SERI BAYU / 1997", 10, MINT)
 	canvas.draw_rect(Rect2(32, 43, 147, 1), GOLD)
 	canvas.draw_texture(LOGO, LOGO_ORIGIN)
-	button(canvas, BUTTONS[0], "Continue" if has_save else "Start game", selected == 0)
-	button(canvas, BUTTONS[1], "Controls", selected == 1)
+	button(canvas, BUTTONS[0], "Cash chase", selected == 0)
+	button(canvas, BUTTONS[1], "Continue" if has_save else "Free roam", selected == 1)
+	button(canvas, BUTTONS[2], "Controls", selected == 2)
 	type(canvas, Vector2(33, 247), "W / S  Select      Enter  Confirm", 9, PAPER)
 
 	if controls:

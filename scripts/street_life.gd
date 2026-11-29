@@ -3,11 +3,14 @@ extends RefCounted
 const RESPAWN_SECONDS := 26.0
 const WALKER_HIT_RADIUS := 16.0
 const Town = preload("res://scripts/pekan_lama.gd")
+const Port = preload("res://scripts/pelabuhan_besar.gd")
+var in_port := false
 
 var traffic: Array[Dictionary] = []
 var walkers: Array[Dictionary] = []
 
 func _init(port: bool) -> void:
+	in_port = port
 	var scale := 0.83 if port else 1.0
 	traffic = [
 		{"pos": Vector2(84, 184), "speed": 67.0 * scale, "color": Color("#679b97")},
@@ -49,7 +52,7 @@ func walkway(start: Vector2, finish: Vector2, speed: float, color: Color, offset
 		"speed": speed, "color": color, "stride": 0.0, "fallen": 0.0
 	}
 
-func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
+func tick(dt: float, parked_saga: Vector2, player: Vector2, extra_parked: Array[Vector2] = []) -> void:
 	for walker in walkers:
 		if walker.fallen > 0.0:
 			walker.fallen = maxf(0.0, walker.fallen - dt)
@@ -61,6 +64,14 @@ func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
 				continue
 			walker.pos = spawn
 			walker.offset = 0.0
+		if walker.get("fear",0.0) > 0:
+			walker.fear = maxf(0,walker.fear-dt)
+			var escape: Vector2 = player.direction_to(walker.pos)
+			var flee: Vector2 = walker.pos + escape*68*dt
+			if (Port.open_at(flee,5) if in_port else Town.open_at(flee,5)): walker.pos = flee
+			walker.direction = escape
+			walker.stride += dt*18
+			continue
 		var length: float = walker.start.distance_to(walker.finish)
 		var offset: float = fposmod(walker.offset + walker.speed * dt, length * 2.0)
 		var next: Vector2 = walker.start.lerp(walker.finish, 1.0 - absf(1.0 - offset / length))
@@ -77,6 +88,8 @@ func tick(dt: float, parked_saga: Vector2, player: Vector2) -> void:
 		var next := Vector2(wrapf(position.x + vehicle.speed * dt, lane.position.x, lane.end.x), position.y)
 		var blocked := getting_closer(position, next, parked_saga, 44.0, 19.0)
 		blocked = blocked or getting_closer(position, next, player, 29.0, 13.0)
+		for parked in extra_parked:
+			blocked = blocked or getting_closer(position,next,parked,44.0,19.0)
 		for walker in walkers:
 			if walker.fallen <= 0.0 and getting_closer(position, next, walker.pos, 31.0, 14.0):
 				blocked = true

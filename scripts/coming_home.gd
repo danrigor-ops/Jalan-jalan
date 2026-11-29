@@ -158,6 +158,9 @@ func text() -> String:
 	return "J  Coming Home mission board"
 
 func select(game, id: String) -> void:
+	if game.crime.opening.running() or game.crime.smuggling or game.crime.turf_fight or game.crime.robbery >= 0:
+		game.show_notice("Finish your street encounter first.")
+		return
 	registry.sync_legacy(game)
 	if not registry.available(id):
 		game.show_notice("Complete the earlier jobs first.")

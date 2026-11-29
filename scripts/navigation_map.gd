@@ -22,6 +22,7 @@ var heading := Vector2.DOWN
 var vehicle := Vector2.ZERO
 var parked_here := false
 var target := Vector2.ZERO
+var extra_points: Array[Dictionary] = []
 
 func draw(canvas: Node2D, bounds: Rect2, detailed: bool = false) -> void:
 	var size := Port.SIZE if port else Town.SIZE
@@ -47,6 +48,11 @@ func draw(canvas: Node2D, bounds: Rect2, detailed: bool = false) -> void:
 	if unlocked:
 		var gate_pos := project_point(gate, bounds, size)
 		draw_marker(canvas, gate_pos, Marker.GATE, detailed)
+	for extra in extra_points:
+		var at := project_point(extra.pos,bounds,size)
+		canvas.draw_circle(at,2,extra.color)
+		if detailed and not String(extra.get("label","")).is_empty():
+			canvas.draw_string(ThemeDB.fallback_font,at+Vector2(4,-3),extra.label,HORIZONTAL_ALIGNMENT_LEFT,-1,8,extra.color)
 	if target != Vector2.ZERO:
 		draw_marker(canvas, project_point(target, bounds, size), Marker.OBJECTIVE, detailed)
 	if parked_here:
