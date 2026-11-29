@@ -1,0 +1,101 @@
+{
+  "source": "malaysia_1997_vehicles_source.png",
+  "dimensions": [
+    1245,
+    1263
+  ],
+  "columns": 4,
+  "rows": 4,
+  "heading": "down",
+  "status": "Source retained; normalized runtime atlas is assets/vehicles/era_cars.png",
+  "vehicles": [
+    {
+      "design": "Saga-inspired sedan",
+      "intact_cell": [
+        0,
+        0
+      ],
+      "damaged_cell": [
+        0,
+        2
+      ]
+    },
+    {
+      "design": "Iswara-inspired sedan",
+      "intact_cell": [
+        1,
+        0
+      ],
+      "damaged_cell": [
+        1,
+        2
+      ]
+    },
+    {
+      "design": "Wira-inspired sedan",
+      "intact_cell": [
+        2,
+        0
+      ],
+      "damaged_cell": [
+        2,
+        2
+      ]
+    },
+    {
+      "design": "Satria-inspired hatchback",
+      "intact_cell": [
+        3,
+        0
+      ],
+      "damaged_cell": [
+        3,
+        2
+      ]
+    },
+    {
+      "design": "Perdana-inspired sedan",
+      "intact_cell": [
+        0,
+        1
+      ],
+      "damaged_cell": [
+        0,
+        3
+      ]
+    },
+    {
+      "design": "Kancil-inspired hatchback",
+      "intact_cell": [
+        1,
+        1
+      ],
+      "damaged_cell": [
+        1,
+        3
+      ]
+    },
+    {
+      "design": "1990s panel van",
+      "intact_cell": [
+        2,
+        1
+      ],
+      "damaged_cell": [
+        2,
+        3
+      ]
+    },
+    {
+      "design": "1990s pickup",
+      "intact_cell": [
+        3,
+        1
+      ],
+      "damaged_cell": [
+        3,
+        3
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 extends Node2D
 
+const CrimeArt = preload("res://scripts/crime_art.gd")
 const CrimeWorld = preload("res://scripts/crime_world.gd")
 const ComingHome = preload("res://scripts/coming_home.gd")
 const Town = preload("res://scripts/pekan_lama.gd")
@@ -1364,14 +1365,14 @@ func draw_world_actors(origin: Vector2) -> void:
 					chapter.draw_van(self, point, car_angle, origin)
 				else:
 					var vehicle: Dictionary = crime.fleet[crime.active_car]
-					Town.car(self, point - origin, car_angle, vehicle.get("color",CrimeWorld.CAR_COLORS[vehicle.model]),vehicle.model == 0)
+					CrimeArt.paint_car(self,point,origin,car_angle,vehicle.model,vehicle.hp)
 					draw_set_transform(-origin)
 				if driving and bump_remaining > 0.1:
 					draw_rect(Rect2(point - Vector2(2, 15), Vector2(4, 4)), GOLD)
 			"traffic":
 				var vehicle: Dictionary = actor.vehicle
 				var angle := 0.0 if vehicle.speed > 0.0 else PI
-				Town.car(self, point - origin, angle, vehicle.color, false)
+				CrimeArt.paint_car(self,point,origin,angle,int(vehicle.get("model",1)))
 				draw_set_transform(-origin)
 			"walker":
 				var walker: Dictionary = actor.walker
@@ -1407,14 +1408,15 @@ func draw_ah_hock(point: Vector2, origin: Vector2) -> void:
 	elif hurt_time > 0.0:
 		AhHockSprite.paint(self, point, origin, facing, stride, AhHockSprite.Action.HURT)
 	elif invulnerable_time <= 0.0 or int(clock * 19) % 2 == 0:
-		var direction := attack_direction if hit_time > 0.0 else facing
-		var action := AhHockSprite.Action.PUNCH if hit_time > 0.0 else AhHockSprite.Action.MOVE
-		AhHockSprite.paint(self, point, origin, direction, stride, action)
-	if crime.weapon > 0 and not driving:
-		var hand := point-origin+facing*7-Vector2(0,9)
-		draw_set_transform(Vector2.ZERO)
-		draw_line(hand,hand+facing*(13 if crime.weapon == 1 else 7),GOLD if crime.weapon == 1 else Color("#788898"),3)
-		draw_set_transform(-origin)
+		if crime.weapon > 0:
+			var direction := attack_direction if swing_time > 0 and crime.weapon == 1 else facing
+			var walking := not movement_input().is_zero_approx()
+			var cell := CrimeArt.weapon_cell(direction,crime.weapon,stride,walking,swing_time,crime.shot_wait)
+			CrimeArt.paint_person(self,point,CrimeArt.WEAPONS,cell)
+		else:
+			var direction := attack_direction if hit_time > 0.0 else facing
+			var action := AhHockSprite.Action.PUNCH if hit_time > 0.0 else AhHockSprite.Action.MOVE
+			AhHockSprite.paint(self, point, origin, direction, stride, action)
 	if hit_time > 0.0:
 		var start := attack_direction.angle() - 1.15
 		draw_arc(point - Vector2(0, 8), 18, start, start + 2.3, 12, CREAM, 2)

@@ -123,7 +123,7 @@ func text() -> String:
 
 func paint(game, origin: Vector2) -> void:
 	if stage in [Stage.CHASE, Stage.BAG]:
-		game.Town.car(game, van - origin, angle, Color("#a94845"), false)
+		game.crime.Art.paint_car(game,van,origin,angle,4,float(van_hp)*33.34)
 		game.draw_set_transform(-origin)
 		if stage == Stage.CHASE:
 			game.draw_rect(Rect2(van - Vector2(16,20),Vector2(32,3)),game.DARK)

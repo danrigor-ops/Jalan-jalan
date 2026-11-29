@@ -1,0 +1,64 @@
+[
+  {
+    "file": "assets/characters/ah_hock_weapons.png",
+    "cell": [
+      32,
+      32
+    ],
+    "columns": 8,
+    "rows": 4,
+    "pivot": [
+      16,
+      29
+    ],
+    "source_scale": 0.1553398058252427,
+    "sha12": "4981063d8399"
+  },
+  {
+    "file": "assets/characters/police_officer.png",
+    "cell": [
+      32,
+      32
+    ],
+    "columns": 8,
+    "rows": 4,
+    "pivot": [
+      16,
+      29
+    ],
+    "source_scale": 0.15894039735099338,
+    "sha12": "d879e44998c1"
+  },
+  {
+    "file": "assets/vehicles/era_cars.png",
+    "cell": [
+      64,
+      64
+    ],
+    "columns": 8,
+    "rows": 2,
+    "pivot": [
+      32,
+      32
+    ],
+    "heading": "down",
+    "source_scale": 0.12781954887218044,
+    "sha12": "e6597834fdd5"
+  },
+  {
+    "file": "assets/vehicles/police_car.png",
+    "cell": [
+      64,
+      64
+    ],
+    "columns": 2,
+    "rows": 1,
+    "pivot": [
+      32,
+      32
+    ],
+    "heading": "down",
+    "source_scale": 0.04539385847797063,
+    "sha12": "2062ca518d22"
+  }
+]

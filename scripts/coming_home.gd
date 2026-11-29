@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Art = preload("res://scripts/crime_art.gd")
 const Town = preload("res://scripts/pekan_lama.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const Registry = preload("res://scripts/mission_registry.gd")
@@ -615,24 +616,14 @@ func paint_sites(game) -> void:
 		Town.person(game, escort_position, Color("#bd7687"), Vector2.DOWN, game.clock * 8 if stage() == Closing.ESCORT else 0)
 
 func draw_van(game, at: Vector2, angle: float, origin: Vector2) -> void:
-	game.draw_set_transform(at.round() - origin, angle)
-	game.draw_rect(Rect2(-18, -9, 36, 18), Town.INK)
-	game.draw_rect(Rect2(-17, -8, 34, 16), Color("#779b89"))
-	game.draw_rect(Rect2(6, -6, 7, 12), Color("#627c88"))
-	game.draw_rect(Rect2(-14, -6, 18, 12), Color("#9db29a"))
-	game.draw_rect(Rect2(15, -7, 2, 4), game.CREAM)
-	game.draw_rect(Rect2(15, 3, 2, 4), game.CREAM)
-	for x in [-12, 9]:
-		game.draw_rect(Rect2(x, -10, 5, 2), Town.INK)
-		game.draw_rect(Rect2(x, 8, 5, 2), Town.INK)
-	game.draw_set_transform(-origin)
+	Art.paint_car(game,at,origin,angle,2,float(van_integrity)*25 if van_in_use else 100.0)
 
 func paint_chase(game, origin: Vector2) -> void:
 	if active == "M05" and stage() == Van.ESCAPE:
-		Town.car(game, rival_position - origin, rival_position.direction_to(game.p).angle(), Color("#a45f53"), false)
+		Art.paint_car(game,rival_position,origin,rival_position.direction_to(game.p).angle(),4)
 		game.draw_set_transform(-origin)
 	if van_in_use and saga_district == game.district:
-		Town.car(game, saga_position - origin, saga_angle)
+		Art.paint_car(game,saga_position,origin,saga_angle,game.crime.fleet[game.crime.active_car].model,game.crime.fleet[game.crime.active_car].hp)
 		game.draw_set_transform(-origin)
 
 func draw_panel(game) -> void:

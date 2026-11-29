@@ -1,0 +1,38 @@
+[
+  {
+    "file": "ah_hock_weapons_source.png",
+    "width": 1774,
+    "height": 887,
+    "suggested_columns": 8,
+    "suggested_rows": 4,
+    "mode": "RGBA",
+    "alpha": [
+      0,
+      255
+    ]
+  },
+  {
+    "file": "police_officer_source.png",
+    "width": 1774,
+    "height": 887,
+    "suggested_columns": 8,
+    "suggested_rows": 4,
+    "mode": "RGBA",
+    "alpha": [
+      0,
+      255
+    ]
+  },
+  {
+    "file": "police_car_source.png",
+    "width": 887,
+    "height": 1774,
+    "suggested_columns": 1,
+    "suggested_rows": 2,
+    "mode": "RGBA",
+    "alpha": [
+      0,
+      255
+    ]
+  }
+]

@@ -22,7 +22,7 @@ regular play with the new systems.
 
 ## Systems delivered
 
-- Parked and traffic vehicle theft, a persistent vehicle fleet, three handling
+- Parked and traffic vehicle theft, a persistent vehicle fleet, eight handling
   profiles, handbrake, damage, wrecking, repair and chop-shop sales. Stolen
   traffic is replenished away from the player after 35 seconds.
 - Directional melee, a purchasable bat and pistol, ammunition, mouse aim,
@@ -53,7 +53,7 @@ existing progress; first-clearing the new opening joins at the awning milestone.
 ## Validation
 
 Godot 4.7.2 headless import and runtime checks passed. The test runner performs
-81 checks, including a five-minute simulated game loop with repeated police
+121 checks, including a five-minute simulated game loop with repeated police
 responses. Coverage includes opening progression and one-time rewards, theft,
 robbery cooldowns, bullet occlusion, navigation around shophouses, search
 expiry, safehouse visibility, arrest, equipment and wanted persistence, old

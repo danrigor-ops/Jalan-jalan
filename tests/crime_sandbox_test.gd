@@ -25,7 +25,22 @@ func fresh():
 func run() -> void:
 	game = fresh()
 	var crime = game.crime
-	check(crime.fleet.size() == 5,"Fresh fleet")
+	check(crime.fleet.size() == 10,"Fresh fleet")
+	var models: Array[int] = []
+	for vehicle in crime.fleet:
+		models.append(vehicle.model)
+		check(game.Town.open_at(vehicle.pos,7),"Seeded parking spot must be drivable")
+	for model in 8:
+		check(model in models,"Every era model is available in the world")
+	var traffic_models: Array[int] = []
+	for vehicle in game.town_life.traffic: traffic_models.append(vehicle.model)
+	for model in 8: check(model in traffic_models,"Every era model appears in traffic")
+	check(crime.Art.CARS.get_size() == Vector2(512,128),"Vehicle atlas uses fixed cells")
+	check(crime.Art.WEAPONS.get_size() == Vector2(256,128),"Weapon atlas uses fixed cells")
+	check(crime.Art.OFFICER.get_size() == Vector2(256,128),"Officer atlas uses fixed cells")
+	check(crime.Art.weapon_cell(Vector2.LEFT,1,0,false,0.2,0) == Vector2i(3,3),"Bat windup faces left")
+	check(crime.Art.weapon_cell(Vector2.UP,2,0,false,0,0.2) == Vector2i(6,1),"Pistol recoil faces up")
+	check(crime.Art.car_region(7,10) == Rect2(448,64,64,64),"Damaged pickup selects its own frame")
 	game.enter_game()
 	check(crime.opening.stage == crime.Opening.Stage.FIGHT,"Fresh game starts with action")
 	check(game.foes.size() == 2 and game.dialog.is_empty(),"Opening playable without dialogue gate")
@@ -84,7 +99,7 @@ func run() -> void:
 	game.car_district = 0
 	before = game.cash
 	crime.interact(game)
-	check(game.cash > before and crime.fleet.size() == 4 and not game.driving,"Chop shop pays and removes stolen vehicle")
+	check(game.cash > before and crime.fleet.size() == 9 and not game.driving,"Chop shop pays and removes stolen vehicle")
 	check(crime.active_car == 0 and not crime.fleet[0].stolen,"Sale restores Saga")
 	# Guns consume ammo and cannot shoot through a solid building.
 	game.p = crime.DEALER
@@ -142,7 +157,13 @@ func run() -> void:
 	var restored = fresh()
 	check(restored.job == game.Job.PORT_STORY_DONE and restored.crime.opening.done,"Campaign and intro survive reload")
 	check(restored.crime.bat and restored.crime.pistol and restored.crime.heat == 3,"Equipment and wanted survive reload")
-	check(restored.crime.fleet.size() == 4,"Fleet survives reload")
+	check(restored.crime.fleet.size() == 9,"Fleet survives reload")
+	var restored_models: Array[int] = []
+	for vehicle in restored.crime.fleet: restored_models.append(vehicle.model)
+	for model in range(3,8): check(model in restored_models,"Additional model ID survives saving")
+	check(restored.crime.collection_seeded,"Collection seeding survives reload")
+	restored.crime.seed_collection(restored)
+	check(restored.crime.fleet.size() == 9,"Reload does not respawn sold cars")
 	restored.free()
 	# Reload a save with no crime section to exercise migration.
 	var legacy := ConfigFile.new()
@@ -151,7 +172,7 @@ func run() -> void:
 	legacy.save("user://pekan_lama.cfg")
 	var old = fresh()
 	check(old.cash == 632 and old.job == old.Job.COMPLETE,"Old save retains cash and progress")
-	check(old.crime.fleet.size() == 5 and not old.crime.opening.done,"Old save gains sandbox defaults")
+	check(old.crime.fleet.size() == 10 and not old.crime.opening.done,"Old save gains sandbox defaults")
 	old.free()
 	# The mission van temporarily replaces the active car without consuming it.
 	crime.clear_police()
@@ -218,8 +239,10 @@ func run() -> void:
 	game.p = Vector2(700,220)
 	var traffic_count: int = game.town_life.traffic.size()
 	game.town_life.traffic[0].pos = game.p
+	game.town_life.traffic[0].model = 6
 	crime.toggle_vehicle(game)
 	check(game.driving and game.town_life.traffic.size() == traffic_count-1,"Traffic vehicle stolen out of simulation")
+	check(crime.fleet[crime.active_car].model == 6,"Stolen Kancil keeps its sprite and handling class")
 	crime.clear_police()
 	game.driving = false
 	# Render/update all new states with the real game frame pipeline.

@@ -45,6 +45,11 @@ func _init(port: bool) -> void:
 		traffic.append({"pos": Vector2(284, 1058), "speed": 62.0, "color": Color("#a19db4"), "loop": Town.JETTY_ROAD})
 		traffic.append({"pos": Vector2(669, 1098), "speed": -66.0, "color": Color("#be9662"), "loop": Town.JETTY_ROAD})
 
+	# Every class appears in town traffic; the port favours working vehicles.
+	var models := [2,7,4,0] if port else [6,3,4,1,0,5,2,7]
+	for i in traffic.size():
+		traffic[i]["model"] = models[i%models.size()]
+
 func walkway(start: Vector2, finish: Vector2, speed: float, color: Color, offset: float) -> Dictionary:
 	return {
 		"start": start, "finish": finish, "offset": offset,

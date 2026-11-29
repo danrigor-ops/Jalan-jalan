@@ -1,5 +1,6 @@
 extends RefCounted
 ## Arcade crime sandbox. All money, weapons and consequences remain game fiction.
+const Art = preload("res://scripts/crime_art.gd")
 const Opening = preload("res://scripts/crime_opening.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const CELL := 8
@@ -9,15 +10,16 @@ const CHOP := Vector2(859,884)
 const SMUGGLE := Vector2(408,1232)
 const DROP := Vector2(599,386)
 const TURF := Vector2(562,650)
-const SPEEDS := [220.0, 270.0, 175.0]
-const CAR_NAMES := ["Saga", "Hatchback", "Panel van"]
-const CAR_COLORS := [Color("#cdae78"),Color("#659d92"),Color("#949bb4")]
+const SPEEDS = Art.SPEEDS
+const CAR_NAMES = Art.NAMES
+const CAR_COLORS = Art.COLORS
 const STORES := [Vector2(87,153), Vector2(277,397), Vector2(738,397)]
 const STORE_NAMES := ["Runcit", "Kedai Ubat", "Gerai cashbox"]
 var opening := Opening.new()
 var fleet: Array[Dictionary] = []
 var traffic_respawns: Array[Dictionary] = []
 var active_car := 0
+var collection_seeded := false
 var heat := 0
 var report_left := 0.0
 var pending_heat := 0
@@ -26,6 +28,7 @@ var last_district := 0
 var unseen := 0.0
 var spotted := false
 var police: Array[Dictionary] = []
+var fallen_police: Array[Dictionary] = []
 var spawn_wait := 0.0
 var crime_wait := 0.0
 var busted_time := 0.0
@@ -62,6 +65,7 @@ func setup(game) -> void:
 			car(Vector2(332,620),0,1,true), car(Vector2(714,1096),0,2,true)
 		])
 		fleet[0].angle = game.car_angle
+	seed_collection(game)
 	for point: Vector2 in [Vector2(370,420),Vector2(410,436),Vector2(534,551),Vector2(802,790),Vector2(180,790)]:
 		props.append({"pos":point,"hp":2,"wait":0.0})
 
@@ -139,7 +143,7 @@ func toggle_vehicle(game) -> bool:
 		var traffic: Array[Dictionary] = game.current_life().traffic
 		for i in traffic.size():
 			if game.p.distance_to(traffic[i].pos) < 31:
-				fleet.append(car(traffic[i].pos,game.district,1 if i%2 == 0 else 2,true))
+				fleet.append(car(traffic[i].pos,game.district,int(traffic[i].get("model",1)),true))
 				fleet[-1]["color"] = traffic[i].color
 				traffic_respawns.append({"vehicle":traffic[i].duplicate(),"district":game.district,"left":35.0})
 				traffic.remove_at(i)
@@ -423,6 +427,9 @@ func tick(game, dt: float) -> void:
 		if object.hp <= 0:
 			object.wait -= dt
 			if object.wait <= 0: object.hp = 2
+	for i in range(fallen_police.size()-1,-1,-1):
+		fallen_police[i].left -= dt
+		if fallen_police[i].left <= 0: fallen_police.remove_at(i)
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].left -= dt
 		if effects[i].left <= 0: effects.remove_at(i)
@@ -539,6 +546,9 @@ func update_police(game, dt: float) -> void:
 	for i in range(police.size()-1,-1,-1):
 		var unit: Dictionary = police[i]
 		if unit.hp <= 0:
+			var fallen: Dictionary = unit.duplicate()
+			fallen["left"] = 7.0
+			fallen_police.append(fallen)
 			loot.append({"pos":unit.pos,"district":unit.district,"cash":20,"left":30.0})
 			police.remove_at(i)
 			continue
@@ -717,16 +727,21 @@ func paint_world(game, origin: Vector2) -> void:
 	for i in fleet.size():
 		var vehicle: Dictionary = fleet[i]
 		if i != active_car and vehicle.district == game.district:
-			game.Town.car(game,vehicle.pos-origin,vehicle.angle,vehicle.get("color",CAR_COLORS[vehicle.model]),vehicle.model == 0)
+			Art.paint_car(game,vehicle.pos,origin,vehicle.angle,vehicle.model,vehicle.hp)
 			game.draw_set_transform(-origin)
 	for unit in police:
 		if unit.district != game.district or unit.hp <= 0: continue
 		if unit.foot:
-			game.Town.person(game,unit.pos,Color("#536baa"),Vector2.from_angle(unit.angle),game.clock*12)
+			Art.paint_person(game,unit.pos,Art.OFFICER,Art.officer_cell(Vector2.from_angle(unit.angle),game.clock,unit.pos.distance_to(last_seen)>12,unit.attack>0.8))
 		else:
-			game.Town.car(game,unit.pos-origin,unit.angle,Color("#d3dbe0"),false)
+			Art.paint_car(game,unit.pos,origin,unit.angle,0,unit.hp*25.0,true,int(game.clock*8)%2 == 0)
 			game.draw_set_transform(-origin)
-			game.draw_rect(Rect2(unit.pos-Vector2(6,8),Vector2(6,4)),Color("#ff6666") if int(game.clock*8)%2 == 0 else Color("#70a7ff"))
+	for fallen in fallen_police:
+		if fallen.district != game.district: continue
+		if fallen.foot:
+			Art.paint_person(game,fallen.pos,Art.OFFICER,Art.officer_cell(Vector2.from_angle(fallen.angle),0,false,false,true))
+		else:
+			Art.paint_car(game,fallen.pos,origin,fallen.angle,0,0,true)
 	for item in loot:
 		if item.district == game.district: game.draw_rect(Rect2(item.pos-Vector2(3,3),Vector2(6,5)),game.GOLD)
 	for bullet in bullets:
@@ -769,7 +784,7 @@ func paint_hud(game) -> void:
 
 func save_to(game, save: ConfigFile) -> void:
 	sync_car(game)
-	for key in ["bat","pistol","ammo","weapon","turf_owned","turf_cash","store_wait","job_wait"]:
+	for key in ["bat","pistol","ammo","weapon","turf_owned","turf_cash","store_wait","job_wait","collection_seeded"]:
 		save.set_value("crime",key,get(key))
 	save.set_value("crime","opening_done",opening.done)
 	save.set_value("crime","heat",mini(9,heat+pending_heat))
@@ -777,6 +792,7 @@ func save_to(game, save: ConfigFile) -> void:
 	save.set_value("crime","active_car",active_car)
 
 func load_from(game, save: ConfigFile) -> void:
+	collection_seeded = bool(save.get_value("crime","collection_seeded",false))
 	bat = bool(save.get_value("crime","bat",false))
 	pistol = bool(save.get_value("crime","pistol",false))
 	ammo = clampi(int(save.get_value("crime","ammo",0)),0,96)
@@ -802,7 +818,7 @@ func load_from(game, save: ConfigFile) -> void:
 			var place := clampi(int(candidate.get("district",0)),0,1)
 			var legal: bool = game.Town.open_at(candidate.pos,7) if place == 0 else game.Port.open_at(candidate.pos,7)
 			if not legal: continue
-			var vehicle := car(candidate.pos,place,clampi(int(candidate.get("model",0)),0,2),bool(candidate.get("stolen",false)))
+			var vehicle := car(candidate.pos,place,clampi(int(candidate.get("model",0)),0,CAR_NAMES.size()-1),bool(candidate.get("stolen",false)))
 			vehicle.hp = clampf(float(candidate.get("hp",100)),0,100)
 			vehicle.angle = float(candidate.get("angle",0))
 			vehicle.hot = bool(candidate.get("hot",false))
@@ -861,3 +877,10 @@ func respawn_traffic(game, dt: float) -> void:
 		var life = game.town_life if entry.district == 0 else game.port_life
 		life.traffic.append(vehicle)
 		traffic_respawns.remove_at(i)
+
+func seed_collection(game) -> void:
+	if collection_seeded: return
+	# Public parking spots along the south road loops, all clear of buildings.
+	for entry in [[3,Vector2(190,550)],[4,Vector2(580,650)],[5,Vector2(737,1129)],[6,Vector2(210,1129)],[7,Vector2(770,550)]]:
+		fleet.append(car(entry[1],0,entry[0],true))
+	collection_seeded = true

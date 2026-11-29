@@ -42,7 +42,8 @@ getaway vehicle three times, recover the money, lose the police, and return
 to the kopitiam. The first clear pays RM180; replays are practice. This opens
 the port road and joins the old campaign at the awning purchase.
 
-- Three vehicle classes have different top speeds. Theft includes parked
+- Eight era vehicle classes have different top speeds: Saga, Satria, panel van,
+  Iswara, Wira, Perdana, Kancil and pickup. Theft includes parked
   vehicles and moving traffic. Cars take collision damage, slow down when
   badly damaged, and stop when wrecked. Shift brakes sharply for turns.
 - Hold G at the grocery, pharmacy or market cashbox for three seconds to
@@ -75,6 +76,8 @@ new opening cannot run simultaneously. New active encounters restart after
 an interruption; earned progress is saved.
 
 See [the gameplay notes](docs/CRIME_SANDBOX.md) for scope and verification.
+The generated car, police and weapon art is integrated; open
+`scenes/sprite_gallery.tscn` and press F6 for a rotating vehicle and animation preview.
 
 ## Story and districts
 
