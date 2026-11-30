@@ -1,5 +1,7 @@
 extends Node2D
 
+const GuidedIntro = preload("res://scripts/guided_intro.gd")
+const CompactHud = preload("res://scripts/compact_hud.gd")
 const NpcArt = preload("res://scripts/npc_art.gd")
 const CrimeArt = preload("res://scripts/crime_art.gd")
 const CrimeWorld = preload("res://scripts/crime_world.gd")
@@ -17,7 +19,7 @@ const NavigationMap = preload("res://scripts/navigation_map.gd")
 const StreetLife = preload("res://scripts/street_life.gd")
 const AWAY := Vector2(-999, -999)
 const VIEW := Vector2(480, 270)
-const MINIMAP_PANEL := Rect2(344, 47, 128, 89)
+const MINIMAP_PANEL := Rect2(6,178,90,61)
 const SHOP := Town.SHOP
 const MARKET := Town.MARKET
 const SAVE_PATH := "user://pekan_lama.cfg"
@@ -158,6 +160,8 @@ var navigation := NavigationMap.new()
 var game_audio := GameAudio.new()
 var chapter := ComingHome.new()
 var crime := CrimeWorld.new()
+var intro := GuidedIntro.new()
+var minimap_enabled := false
 
 func _ready() -> void:
 	add_child(game_audio)
@@ -185,6 +189,7 @@ func _ready() -> void:
 	bind("buy_arms", [KEY_B])
 	bind("street_help", [KEY_H])
 	bind("cash_chase", [KEY_N])
+	bind("minimap", [KEY_V])
 	load_checkpoint()
 	crime.setup(self)
 	crime.blood.load_settings()
@@ -203,17 +208,12 @@ func bind(action: String, keys: Array) -> void:
 
 func enter_game() -> void:
 	title_open = false
-	if front_menu.start_action == "opening":
-		if crime.heat > 0:
-			show_notice("Lose your current wanted level first. H street guide.")
-			return
-		if chapter.running():
-			chapter.abandon(self)
-		crime.sync_car(self)
-		driving = false
-		crime.opening.start(self)
+	if front_menu.start_action=="intro":
+		intro.start(self)
+	elif not intro.completed or intro.running():
+		intro.start(self,true)
 	else:
-		show_notice("H street guide / F steal cars / Q weapons / G hold-ups")
+		show_notice("M map / J missions / H street guide")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if title_open and (event is InputEventMouseMotion or event is InputEventMouseButton):
@@ -247,6 +247,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if paused:
 		if event.is_action("hold_up"):
 			set_gore(not crime.blood.enabled)
+		elif event.is_action("minimap"):
+			minimap_enabled = not minimap_enabled
+		elif event is InputEventKey and event.keycode==KEY_I:
+			intro.start(self)
+		return
+	if intro.running():
+		if intro.reading():
+			if event.is_action("interact"): intro.interact(self)
+			return
+		if event.is_action("mission_board") or event.is_action("ledger") or event.is_action("street_help") or event.is_action("hold_up") or event.is_action("buy_arms") or event.is_action("weapon") or event.is_action("cash_chase") or event.is_action("minimap") or event.is_action("collect") or event.is_action("upgrade"):
+			return
+	if event.is_action("minimap") and dialog.is_empty() and not map_open and not chapter.modal():
+		minimap_enabled = not minimap_enabled
 		return
 	if event.is_action("street_help") and dialog.is_empty():
 		crime.help_open = not crime.help_open
@@ -330,7 +343,7 @@ func handle_chapter_input(event: InputEvent) -> void:
 		chapter.choice(self, number)
 
 func _physics_process(dt: float) -> void:
-	var subdued := crime.help_open or paused or ledger_open or map_open or trade_decision_open or chapter.modal() or not dialog.is_empty()
+	var subdued := intro.reading() or crime.help_open or paused or ledger_open or map_open or trade_decision_open or chapter.modal() or not dialog.is_empty()
 	if not title_open and not subdued:
 		clock += dt
 		hit_time = maxf(0.0, hit_time - dt)
@@ -349,7 +362,7 @@ func _physics_process(dt: float) -> void:
 		if not driving and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
 			var aim := get_viewport().get_mouse_position() + camera - p
 			if aim.length() > 2: facing = aim.normalized()
-		if not driving and Input.is_action_pressed("attack"):
+		if not driving and not intro.training() and Input.is_action_pressed("attack"):
 			attack()
 		tick_business(dt)
 		chapter.tick(self, dt)
@@ -359,6 +372,7 @@ func _physics_process(dt: float) -> void:
 		elif not foes.is_empty():
 			update_foes(dt)
 		dodge_time = maxf(0.0, dodge_time - dt)
+		intro.tick(self)
 	game_audio.update_mix(dt, district, not title_open, subdued, driving, car_velocity.length())
 	game_audio.wanted_mix(crime.heat > 0 and not title_open and not subdued, dt)
 	camera = camera.lerp(camera_target(), minf(1.0, dt * 10.0))
@@ -428,7 +442,7 @@ func drive_car(move: Vector2, dt: float) -> void:
 		if movement.is_zero_approx():
 			continue
 		var next := car_p + movement
-		var fast_enough := absf(car_velocity.dot(axis)) >= LETHAL_CAR_SPEED
+		var fast_enough := absf(car_velocity.dot(axis)) >= LETHAL_CAR_SPEED and not intro.training()
 		if open_at(next, 13.0) and not life.blocks(car_p, next, true, fast_enough) and not crime.blocks(self, car_p, next):
 			if fast_enough and life.hit_walkers(car_p, next):
 				struck = true
@@ -472,6 +486,13 @@ func slide(position: Vector2, step: Vector2, radius: float) -> Vector2:
 	return position
 
 func toggle_car() -> void:
+	if intro.training():
+		if not intro.allows_vehicle(self): return
+		if not driving:
+			driving = true
+			p = car_p
+			game_audio.play_effect(GameAudio.Effect.IGNITION)
+			return
 	if dock_brawl_active or dodge_time > 0.0:
 		return
 	if chapter.toggle_vehicle(self):
@@ -517,6 +538,8 @@ func cross_gate() -> void:
 	save_checkpoint()
 
 func interact() -> void:
+	if intro.interact(self):
+		return
 	if dock_brawl_active or dodge_time > 0.0:
 		return
 	if crime.interact(self):
@@ -966,6 +989,7 @@ func reset_fight_controls() -> void:
 	hit_time = 0.0
 
 func attack() -> void:
+	if intro.training(): return
 	if swing_time > 0.0 or dodge_time > 0.0:
 		return
 	if crime.fire(self):
@@ -1135,6 +1159,7 @@ func save_checkpoint() -> void:
 		chapter.van_position = car_p
 	chapter.save_to(save)
 	crime.save_to(self,save)
+	intro.save_to(save)
 	var error := save.save(SAVE_PATH + ".tmp")
 	if error == OK:
 		error = DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
@@ -1145,6 +1170,7 @@ func load_checkpoint() -> void:
 	var save := ConfigFile.new()
 	if save.load(SAVE_PATH) != OK:
 		return
+	intro.load_from(save)
 	var checkpoint := int(save.get_value("progress", "job", Job.MEET_LIM))
 	if checkpoint < Job.MEET_LIM or checkpoint > Job.PORT_STORY_DONE or checkpoint == Job.RUN_TO_DEPOT:
 		return
@@ -1231,6 +1257,7 @@ func track_high_water() -> bool:
 	return storm.stage != HighWater.Stage.BRIEFING or dock_shift == DockShift.IDLE
 
 func objective_position() -> Vector2:
+	if intro.running(): return intro.target(self)
 	if crime.opening.running() or crime.smuggling:
 		return crime.objective(self) if district == District.TOWN else Port.GATE
 	if chapter.tracking(self):
@@ -1281,7 +1308,7 @@ func objective_position() -> Vector2:
 
 func _draw() -> void:
 	if title_open:
-		front_menu.paint(self, job >= Job.BUY_AWNING)
+		front_menu.paint(self,job>=Job.BUY_AWNING,intro.completed)
 		return
 	if not chapter.room.is_empty():
 		chapter.paint_room(self)
@@ -1455,7 +1482,7 @@ func draw_objective_marker(origin: Vector2) -> void:
 	if target == Vector2.ZERO:
 		return
 	var at := target - origin
-	var visible := Rect2(15, 47, 450, 177)
+	var visible := Rect2(12,31,456,204)
 	var map_obscures_target := minimap_visible() and MINIMAP_PANEL.grow(11).has_point(at)
 	if visible.has_point(at) and not map_obscures_target:
 		var bounce := roundf(sin(clock * 4.0) * 2.0)
@@ -1475,6 +1502,7 @@ func draw_objective_marker(origin: Vector2) -> void:
 	]), GOLD)
 
 func objective_text() -> String:
+	if intro.running(): return intro.objective(self)
 	if not crime.text().is_empty():
 		return crime.text()
 	if chapter.tracking(self):
@@ -1498,25 +1526,9 @@ func objective_text() -> String:
 	return objective
 
 func draw_interface() -> void:
-	panel(Rect2(8, 7, 327, 35))
-	label(Vector2(17, 20), district_label(district), 10, GOLD)
-	label(Vector2(17, 34), objective_text(), 10 if crime.opening.running() or crime.smuggling else 12)
-	if job == Job.RUN_TO_DEPOT or storm.running():
-		var seconds := storm.remaining if storm.running() else route_remaining
-		var timer_color := GOLD if seconds > 5.0 else Color("#ffa094")
-		label(Vector2(273, 34), "%02d s" % ceili(seconds), 12, timer_color)
-	elif job >= Job.AWNING_READY:
-		label(Vector2(236, 20), "J Jobs  /  TAB Ledger", 9, MINT)
-	panel(Rect2(344, 7, 128, 35))
-	label(Vector2(352, 21), "RM %d" % cash, 14, GOLD)
-	for index in range(MAX_HEALTH):
-		var color := Color("#e48270") if index < health else Color("#5f5557")
-		draw_rect(Rect2(353 + index * 12, 28, 9, 5), color)
-	if not foes.is_empty():
-		label(Vector2(421, 23), "DODGE", 8, MINT)
-		draw_rect(Rect2(422, 28, 39, 5), Color("#5f5557"))
-		var ready := 1.0 - dodge_cooldown / DODGE_COOLDOWN
-		draw_rect(Rect2(422, 28, floorf(39.0 * ready), 5), MINT)
+	CompactHud.paint(self)
+
+func context_prompt() -> String:
 	var prompt := ""
 	var destination := objective_position()
 	if not chapter.room.is_empty():
@@ -1590,25 +1602,7 @@ func draw_interface() -> void:
 					prompt = "F exit / E pick up the cash bag"
 				_:
 					prompt = crime.opening.text()
-	if notice_time > 0.0:
-		prompt = notice
-	if not dialog.is_empty():
-		draw_dialogue()
-	elif not prompt.is_empty():
-		var rows: Array[String] = [""]
-		for word: String in prompt.split(" "):
-			var candidate := rows[-1] + (" " if not rows[-1].is_empty() else "") + word
-			if ThemeDB.fallback_font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x > 430:
-				rows.append(word)
-			else:
-				rows[-1] = candidate
-		var height := rows.size()*13+8
-		panel(Rect2(15,264-height,450,height))
-		for i in rows.size():
-			label(Vector2(24,264-height+14+i*13),rows[i],10)
-
-	if not crime.help_open:
-		crime.paint_hud(self)
+	return prompt
 
 func draw_dialogue() -> void:
 	panel(Rect2(12, 193, 456, 69))
@@ -1627,7 +1621,7 @@ func district_label(place: District) -> String:
 	return "Pelabuhan Besar" if place == District.PORT else "Pekan Lama"
 
 func minimap_visible() -> bool:
-	return not crime.help_open and chapter.room.is_empty() and not chapter.modal() and not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
+	return minimap_enabled and not intro.running() and not crime.help_open and chapter.room.is_empty() and not chapter.modal() and not title_open and not paused and not ledger_open and not map_open and not trade_decision_open and dialog.is_empty() and foes.is_empty()
 
 func configure_navigation() -> void:
 	navigation.port = district == District.PORT
@@ -1639,20 +1633,20 @@ func configure_navigation() -> void:
 	if chapter.van_in_use:
 		navigation.parked_here = chapter.saga_district == district
 		navigation.vehicle = chapter.saga_position
-	navigation.extra_points = crime.map_points(self)
+	navigation.extra_points = [] if intro.running() else crime.map_points(self)
 	navigation.target = Port.SPARRING_YARD.get_center() if dock_brawl_active else objective_position()
 
 func draw_minimap() -> void:
 	configure_navigation()
-	panel(MINIMAP_PANEL)
-	label(Vector2(352, 60), "M  Map", 10, CREAM)
-	navigation.draw(self, Rect2(352, 65, 112, 64))
+	draw_rect(MINIMAP_PANEL,Color("#17232bcb"))
+	label(Vector2(12,189),"V Hide map",8)
+	navigation.draw(self,Rect2(12,194,78,39))
 
 func draw_full_map() -> void:
 	configure_navigation()
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#152229c9"))
 	panel(Rect2(26, 14, 428, 242))
-	label(Vector2(42, 37), district_label(district), 18, GOLD)
+	label(Vector2(42,37),district_label(district)+" / MAP",18,GOLD)
 	label(Vector2(42, 54), objective_text(), 11)
 	navigation.draw(self, Rect2(42, 64, 276, 159), true)
 
@@ -1749,7 +1743,9 @@ func set_gore(enabled: bool) -> void:
 	queue_redraw()
 
 func draw_pause_panel() -> void:
-	panel(Rect2(137,87,206,99))
-	label(Vector2(154,114),"PAUSED",19,GOLD)
-	label(Vector2(154,139),"G   Gore: "+("ON" if crime.blood.enabled else "OFF"),12,MINT)
-	label(Vector2(154,169),"ESC   Resume",11)
+	panel(Rect2(111,58,258,157))
+	label(Vector2(129,84),"PAUSED",19,GOLD)
+	label(Vector2(129,111),"G   Gore: "+("ON" if crime.blood.enabled else "OFF"),12,MINT)
+	label(Vector2(129,134),"V   Minimap: "+("ON" if minimap_enabled else "OFF"),12,MINT)
+	label(Vector2(129,157),"I   Restart introduction",12)
+	label(Vector2(129,195),"ESC   Resume",11)

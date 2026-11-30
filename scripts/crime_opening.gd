@@ -16,12 +16,12 @@ var bag := Vector2.ZERO
 func running() -> bool:
 	return stage > Stage.READY and stage < Stage.DONE
 
-func start(game) -> void:
+func start(game, preserve_position: bool = false) -> void:
 	if running() or game.crime.heat > 0 or game.crime.report_left > 0 or game.crime.busy(game) or not game.chapter.room.is_empty() or game.driving:
 		game.show_notice("Finish the current job, lose police and leave the car first.")
 		return
 	game.district = game.District.TOWN
-	game.p = Vector2(237,187)
+	if not preserve_position: game.p = Vector2(237,187)
 	game.health = game.MAX_HEALTH
 	game.foes.assign([
 		Fighter.new(Fighter.Kind.BRAWLER, Vector2(283,185), 2, 1.1),

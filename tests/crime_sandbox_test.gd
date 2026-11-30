@@ -41,8 +41,9 @@ func run() -> void:
 	check(crime.Art.weapon_cell(Vector2.LEFT,1,0,false,0.2,0) == Vector2i(3,3),"Bat windup faces left")
 	check(crime.Art.weapon_cell(Vector2.UP,2,0,false,0,0.2) == Vector2i(6,1),"Pistol recoil faces up")
 	check(crime.Art.car_region(7,10) == Rect2(448,64,64,64),"Damaged pickup selects its own frame")
-	game.enter_game()
-	check(crime.opening.stage == crime.Opening.Stage.FIGHT,"Fresh game starts with action")
+	game.title_open = false
+	crime.opening.start(game)
+	check(crime.opening.stage == crime.Opening.Stage.FIGHT,"Cash-chase encounter starts with action")
 	check(game.foes.size() == 2 and game.dialog.is_empty(),"Opening playable without dialogue gate")
 	# Real melee kills the opening opponents, with directional positioning.
 	for round in 2:

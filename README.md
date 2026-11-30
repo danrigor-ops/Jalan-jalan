@@ -5,12 +5,19 @@ Ah Hock comes home to a struggling family kopitiam, a rusty Proton Saga,
 and RM237 in his pocket.
 
 Import `project.godot` in Godot and press **F5**. The project uses GDScript
-and the Compatibility renderer. Choose **Cash chase** for the new action opening,
-**Continue / Free roam** for the saved sandbox, or **Controls**. Use W/S, the
-arrow keys, or the mouse to select a menu item. The cash chase replaces the
-old first-delivery introduction on its first clear; other campaign milestones
-remain available. Selecting it can leave an unfinished Coming Home job, which
-can be selected again from J.
+and the Compatibility renderer. Choose **Start story** for the guided opening,
+**Continue** to resume, or **Controls**. Use W/S, the arrow keys, or the mouse
+to select a menu item. The introduction teaches walking, talking, entering the
+Saga, driving to a nearby marker, and getting out before Lim's cash-chase mission.
+Each step has one objective and one relevant control hint. Story cards pause
+the action; press E to continue. Advanced activities unlock after the introduction.
+
+The HUD uses a thin top strip and one bottom hint. The minimap is **off by default**;
+press **V** to show a small optional map, or **M** for the full map, which pauses
+play. Press **Escape, then I** to replay the introduction with existing earnings
+and business milestones retained. Continue resumes saved lesson progress;
+an interrupted action encounter restarts at its briefing. Tutorial defeat has
+no cash or ammunition penalty. See [the introduction notes](docs/GUIDED_INTRO.md).
 
 Ah Hock's world sprite has directional idle, walking, punch, and dodge
 poses, plus a hit reaction. These use the existing movement and combat
@@ -26,18 +33,19 @@ controls below.
 | R | Collect takings at the business you are visiting |
 | U | Buy a displayed business upgrade |
 | Tab | Open the business ledger |
-| M | Open or close the district map |
+| M | Open or close the district map (pauses play) |
+| V | Show or hide the optional minimap |
 | J | Open the Coming Home mission board |
 | Q | Cycle fists, bought bat and bought pistol |
 | Hold G | Rob a nearby cashbox; G also mugs passersby or challenges a crew |
 | B | Buy equipment at the back-alley arms dealer |
 | H | Open or close the street guide |
 | N | Start or replay the cash chase near Lim, when free of other encounters |
-| Escape | Pause or close a panel; press G while paused to toggle gore |
+| Escape | Pause or close a panel; G toggles gore, V toggles minimap, I replays the introduction while paused |
 
 ## Crime sandbox
 
-Start with **Cash chase**. Fight Lim's collectors, take a car, ram the red
+After the guided movement and driving lesson, fight Lim's collectors, take a car, ram the red
 getaway vehicle three times, recover the money, lose the police, and return
 to the kopitiam. The first clear pays RM180; replays are practice. This opens
 the port road and joins the old campaign at the awning purchase.
@@ -91,7 +99,7 @@ The generated car, police and weapon art is integrated; open
 
 ## Story and districts
 
-1. **The First Delivery.** Follow the gold arrow to Uncle Lim. Collect coffee
+1. **The First Delivery (legacy route).** The guided cash chase joins the campaign at the awning purchase. The original route remains available to older saves: follow the gold arrow to Uncle Lim. Collect coffee
    from Kak Salmah, clear the market lane, and take the coffee home for RM180.
    Buy the RM120 awning to open the kopitiam for regular trading.
 2. **The Last Bus.** Talk to Uncle Lim again. Park near Bengkel Chan and ask for

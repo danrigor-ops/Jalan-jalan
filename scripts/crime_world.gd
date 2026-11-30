@@ -98,6 +98,8 @@ func visible(game, start: Vector2, finish: Vector2) -> bool:
 	return true
 
 func report(game, severity: int, message: String, audible: bool = false) -> void:
+	if game.intro.training(): return
+	if game.intro.running() and opening.stage in [Opening.Stage.FIGHT,Opening.Stage.CHASE,Opening.Stage.BAG]: return
 	if crime_wait > 0.0 and not audible:
 		return
 	crime_wait = 1.2
@@ -609,7 +611,7 @@ func hurt(game, amount: int) -> void:
 	if game.health <= 0: busted(game,"WASTED")
 
 func busted(game, reason: String) -> void:
-	var loss := mini(game.cash,maxi(30,roundi(game.cash*0.15)))
+	var loss := 0 if game.intro.running() else mini(game.cash,maxi(30,roundi(game.cash*0.15)))
 	game.cash -= loss
 	clear_police()
 	bullets.clear()
@@ -625,7 +627,7 @@ func busted(game, reason: String) -> void:
 	game.p = Vector2(237,187)
 	game.health = game.MAX_HEALTH
 	game.invulnerable_time = 3.0
-	ammo = 0
+	if not game.intro.running(): ammo = 0
 	weapon = 0
 	game.dialog.clear()
 	game.save_checkpoint()
@@ -731,6 +733,7 @@ func paint_world(game, origin: Vector2) -> void:
 		for object in props:
 			if object.hp > 0: game.Town.crate(game,object.pos)
 		for site in [DEALER,CHOP,SMUGGLE,TURF]:
+			if game.intro.running(): continue
 			game.draw_circle(site,6,Color("#91c6b2"),false,1)
 			game.draw_string(ThemeDB.fallback_font,site+Vector2(-12,-20),{DEALER:"ARMS",CHOP:"CHOP",SMUGGLE:"CARGO",TURF:"CREW"}[site],HORIZONTAL_ALIGNMENT_LEFT,-1,8,game.MINT)
 		for i in STORES.size():
@@ -765,18 +768,6 @@ func paint_world(game, origin: Vector2) -> void:
 
 func paint_hud(game) -> void:
 	if not game.dialog.is_empty(): return
-	game.panel(Rect2(8,47,207,23))
-	var status := "STREET / " + weapon_name()
-	if report_left > 0: status = "WITNESS CALLING / " + weapon_name()
-	elif heat > 0:
-		status = "%s %s / %s" % ["*".repeat(level()),"PURSUIT" if spotted else "SEARCH %ds" % ceili(18-unseen),weapon_name()]
-	game.label(Vector2(15,62),status,10,Color("#ff9c88") if heat > 0 or report_left > 0 else game.MINT)
-	if robbery >= 0:
-		game.panel(Rect2(143,199,194,27))
-		game.label(Vector2(151,211),"HOLD G / CASHBOX",9)
-		game.draw_rect(Rect2(151,216,178*minf(1,robbery_progress/3),3),game.GOLD)
-	if busted_time > 0:
-		game.label(Vector2(172,218),"BREAK AWAY!",13,Color("#ffa094"))
 	if help_open:
 		game.draw_rect(Rect2(0,0,480,270),Color("#13202de8"))
 		game.panel(Rect2(23,17,434,237))

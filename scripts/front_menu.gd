@@ -13,12 +13,12 @@ const CONTROLS_BACK := Rect2(43, 215, 125, 25)
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
 	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Attack / dodge or handbrake"],
-	["Q / G / B", "Weapon / hold-up / buy arms"], ["M / TAB / J", "Map / business ledger / mission board"],
+	["Q / G / B", "Weapon / hold-up / buy arms"], ["M / V / J", "Map / optional minimap / jobs"],
 	["H / N / ESC", "Street guide / cash chase / pause"]
 ]
 
 var selected := 0
-var start_action := "opening"
+var start_action := "intro"
 var controls := false
 var gore_enabled := true
 var preferences_changed := false
@@ -54,12 +54,12 @@ func activate() -> bool:
 		preferences_changed = true
 		return false
 	if selected < 2:
-		start_action = "opening" if selected == 0 else "continue"
+		start_action = "intro" if selected == 0 else "continue"
 		return true
 	controls = true
 	return false
 
-func paint(canvas: Node2D, has_save: bool) -> void:
+func paint(canvas: Node2D, _has_save: bool, intro_completed: bool = false) -> void:
 	canvas.draw_texture_rect(BACKDROP, Rect2(Vector2.ZERO, VIEW), false)
 	canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(VIEW.x, 4)), INK)
 	canvas.draw_rect(Rect2(0, 261, VIEW.x, 9), INK)
@@ -70,8 +70,8 @@ func paint(canvas: Node2D, has_save: bool) -> void:
 	type(canvas, Vector2(33, 36), "BANDAR SERI BAYU / 1997", 10, MINT)
 	canvas.draw_rect(Rect2(32, 43, 147, 1), GOLD)
 	canvas.draw_texture(LOGO, LOGO_ORIGIN)
-	button(canvas, BUTTONS[0], "Cash chase", selected == 0)
-	button(canvas, BUTTONS[1], "Continue" if has_save else "Free roam", selected == 1)
+	button(canvas,BUTTONS[0],"Replay intro" if intro_completed else "Start story",selected == 0)
+	button(canvas, BUTTONS[1], "Continue", selected == 1)
 	button(canvas, BUTTONS[2], "Controls", selected == 2)
 	button(canvas, BUTTONS[3], "Gore: "+("ON" if gore_enabled else "OFF"),selected == 3)
 	type(canvas, Vector2(33, 247), "W / S  Select      Enter  Confirm", 9, PAPER)
