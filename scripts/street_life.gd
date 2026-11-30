@@ -8,6 +8,7 @@ var in_port := false
 
 var traffic: Array[Dictionary] = []
 var walkers: Array[Dictionary] = []
+var impact_points: Array[Vector2] = []
 
 func _init(port: bool) -> void:
 	in_port = port
@@ -47,6 +48,8 @@ func _init(port: bool) -> void:
 
 	# Every class appears in town traffic; the port favours working vehicles.
 	var models := [2,7,4,0] if port else [6,3,4,1,0,5,2,7]
+	for i in walkers.size():
+		walkers[i]["person"] = i%8
 	for i in traffic.size():
 		traffic[i]["model"] = models[i%models.size()]
 
@@ -117,9 +120,11 @@ func blocks(position: Vector2, next: Vector2, driving: bool, allow_impact: bool 
 	return false
 
 func hit_walkers(start: Vector2, finish: Vector2) -> bool:
+	impact_points.clear()
 	var hit := false
 	for walker in walkers:
 		if walker.fallen <= 0.0 and strikes(walker.pos, start, finish):
+			impact_points.append(walker.pos)
 			walker.fallen = RESPAWN_SECONDS
 			walker.direction = start.direction_to(finish)
 			hit = true

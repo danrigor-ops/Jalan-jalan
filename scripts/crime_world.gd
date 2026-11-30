@@ -1,5 +1,6 @@
 extends RefCounted
 ## Arcade crime sandbox. All money, weapons and consequences remain game fiction.
+const PixelBlood = preload("res://scripts/pixel_blood.gd")
 const Art = preload("res://scripts/crime_art.gd")
 const Opening = preload("res://scripts/crime_opening.gd")
 const Fighter = preload("res://scripts/fighter.gd")
@@ -16,6 +17,7 @@ const CAR_COLORS = Art.COLORS
 const STORES := [Vector2(87,153), Vector2(277,397), Vector2(738,397)]
 const STORE_NAMES := ["Runcit", "Kedai Ubat", "Gerai cashbox"]
 var opening := Opening.new()
+var blood := PixelBlood.new()
 var fleet: Array[Dictionary] = []
 var traffic_respawns: Array[Dictionary] = []
 var active_car := 0
@@ -220,12 +222,14 @@ func melee(game, reach: float, damage: int) -> void:
 			continue
 		if in_swing(game,unit.pos,reach):
 			unit.hp -= damage
+			if unit.foot: blood.emit_hit(game,unit.pos,game.facing,unit.hp<=0)
 			flash(unit.pos,"HIT",Color("#ffe1a1"))
 			report(game,3,"Officer attacked",true)
 	for walker in game.current_life().walkers:
 		if walker.fallen <= 0 and in_swing(game,walker.pos,reach):
 			walker.fallen = 26.0
 			walker.direction = game.facing
+			blood.emit_hit(game,walker.pos,game.facing)
 			flash(walker.pos,"HIT",Color("#ffe1a1"))
 			report(game,2,"Assault reported")
 	if game.district == 0:
@@ -245,6 +249,7 @@ func in_swing(game, point: Vector2, reach: float) -> bool:
 func defeated(game, point: Vector2) -> void:
 	loot.append({"pos":point,"cash":15,"district":game.district,"left":40.0})
 	flash(point,"DOWN",Color("#ffe1a1"))
+	blood.emit_hit(game,point,game.p.direction_to(point),true)
 
 func flash(point: Vector2, caption: String, color: Color) -> void:
 	effects.append({"pos":point,"text":caption,"color":color,"left":0.4})
@@ -417,6 +422,7 @@ func clear_police() -> void:
 	busted_time = 0.0
 
 func tick(game, dt: float) -> void:
+	blood.tick(dt)
 	sync_car(game)
 	respawn_traffic(game,dt)
 	crime_wait = maxf(0.0,crime_wait-dt)
@@ -596,6 +602,7 @@ func update_police(game, dt: float) -> void:
 func hurt(game, amount: int) -> void:
 	if game.invulnerable_time > 0 or game.dodge_time > 0: return
 	game.health -= amount
+	blood.emit_hit(game,game.p,Vector2.DOWN,game.health<=0)
 	game.invulnerable_time = 0.7
 	game.hurt_time = 0.15
 	if game.health <= 0: busted(game,"WASTED")
@@ -638,6 +645,7 @@ func update_bullets(game, dt: float) -> void:
 				var foe = game.foes[index]
 				if bullet.pos.distance_to(foe.pos) < 10:
 					foe.hp -= 2
+					if foe.hp>0: blood.emit_hit(game,foe.pos,bullet.direction)
 					flash(foe.pos,"HIT",Color("#ffdf8e"))
 					foe.recover()
 					if foe.hp <= 0:
@@ -650,6 +658,7 @@ func update_bullets(game, dt: float) -> void:
 			for unit in police:
 				if unit.district == game.district and unit.hp > 0 and bullet.pos.distance_to(unit.pos) < 13:
 					unit.hp -= 2
+					if unit.foot: blood.emit_hit(game,unit.pos,bullet.direction,unit.hp<=0)
 					consumed = true
 					report(game,3,"Officer shot",true)
 					break
@@ -657,6 +666,7 @@ func update_bullets(game, dt: float) -> void:
 			for walker in game.current_life().walkers:
 				if walker.fallen <= 0 and walker.pos.distance_to(bullet.pos) < 9:
 					walker.fallen = 26.0
+					blood.emit_hit(game,walker.pos,bullet.direction,true)
 					consumed = true
 					report(game,3,"Civilian shot",true)
 					break
@@ -742,6 +752,7 @@ func paint_world(game, origin: Vector2) -> void:
 			Art.paint_person(game,fallen.pos,Art.OFFICER,Art.officer_cell(Vector2.from_angle(fallen.angle),0,false,false,true))
 		else:
 			Art.paint_car(game,fallen.pos,origin,fallen.angle,0,0,true)
+	blood.paint_particles(game)
 	for item in loot:
 		if item.district == game.district: game.draw_rect(Rect2(item.pos-Vector2(3,3),Vector2(6,5)),game.GOLD)
 	for bullet in bullets:
@@ -839,6 +850,7 @@ func ram_police(game, start: Vector2, finish: Vector2) -> void:
 	for unit in police:
 		if unit.district == game.district and unit.hp > 0 and game.StreetLife.strikes(unit.pos,start,finish):
 			unit.hp = 0
+			if unit.foot: blood.emit_hit(game,unit.pos,start.direction_to(finish),true,1.4)
 			report(game,3,"Police vehicle rammed",true)
 			damage_car(game,15)
 			flash(unit.pos,"RAM",game.GOLD)

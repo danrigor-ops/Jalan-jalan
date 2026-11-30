@@ -33,7 +33,7 @@ controls below.
 | B | Buy equipment at the back-alley arms dealer |
 | H | Open or close the street guide |
 | N | Start or replay the cash chase near Lim, when free of other encounters |
-| Escape | Pause or close a panel |
+| Escape | Pause or close a panel; press G while paused to toggle gore |
 
 ## Crime sandbox
 
@@ -74,6 +74,16 @@ H describes the activities; M marks dealers, the chop shop, jetty, crew,
 robbery cashboxes, safehouse and responding police. Existing jobs and the
 new opening cannot run simultaneously. New active encounters restart after
 an interruption; earned progress is saved.
+
+Story contacts and pedestrians now use the generated NPC sprites, including
+walking, fleeing and fallen pedestrian states. Small pixel blood bursts and
+fading stains appear on human melee, bullet and vehicle hits. **Gore: ON/OFF**
+is available on the title screen; in play, press **Escape**, then **G**. The
+choice persists separately from campaign saves. Turning it off immediately
+removes existing blood and suppresses future blood effects without changing
+combat, casualties or rewards.
+
+See [the NPC and gore notes](docs/NPC_AND_GORE.md) for details.
 
 See [the gameplay notes](docs/CRIME_SANDBOX.md) for scope and verification.
 The generated car, police and weapon art is integrated; open

@@ -1,0 +1,58 @@
+{
+  "sheets": [
+    {
+      "file": "story_npcs_source.png",
+      "source_dimensions": [
+        1774,
+        887
+      ],
+      "columns": 8,
+      "rows": 4,
+      "characters_by_column": [
+        "Uncle Lim",
+        "Kak Salmah",
+        "Devi",
+        "Azman",
+        "Mr Chan",
+        "Ravi",
+        "Elaine Tan",
+        "Jabbar"
+      ],
+      "status": "Integrated through normalized runtime atlas; source preserved for edits"
+    },
+    {
+      "file": "pedestrians_source.png",
+      "source_dimensions": [
+        1448,
+        1086
+      ],
+      "columns": 8,
+      "rows": 6,
+      "characters_by_column": [
+        "office clerk",
+        "market shopper",
+        "woman in green kurta",
+        "woman in mustard hijab",
+        "woman in pink tee",
+        "man in rust tee",
+        "elderly man in kopiah",
+        "delivery rider"
+      ],
+      "status": "Integrated through normalized runtime atlas; source preserved for edits"
+    }
+  ],
+  "story_rows": [
+    "down idle",
+    "down walk left foot",
+    "down walk right foot",
+    "up idle"
+  ],
+  "pedestrian_rows": [
+    "down idle",
+    "down walk left foot",
+    "down walk right foot",
+    "up idle",
+    "flee right",
+    "fallen"
+  ]
+}

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const NpcArt = preload("res://scripts/npc_art.gd")
 const Art = preload("res://scripts/crime_art.gd")
 const Town = preload("res://scripts/pekan_lama.gd")
 const Fighter = preload("res://scripts/fighter.gd")
@@ -44,6 +45,9 @@ var rival_cooldown := 0.0
 var van_integrity := 4
 var last_bump := 0.0
 
+var escort_direction := Vector2.DOWN
+var escort_stride := 0.0
+var escort_moving := false
 var escort_position := Vector2(740, 390)
 var escort_index := 0
 var escort_health := 4
@@ -476,6 +480,7 @@ func tick_chase(game, dt: float) -> void:
 		game.save_checkpoint()
 
 func tick_escort(game, dt: float) -> void:
+	escort_moving = false
 	escort_hit_wait = maxf(0.0, escort_hit_wait - dt)
 	if not escort_ambush and escort_index >= 2:
 		escort_ambush = true
@@ -486,6 +491,7 @@ func tick_escort(game, dt: float) -> void:
 	for foe in game.foes:
 		if escort_hit_wait <= 0.0 and foe.pos.distance_to(escort_position) < 23:
 			escort_health -= 1
+			game.crime.blood.emit_hit(game,escort_position,foe.pos.direction_to(escort_position))
 			escort_hit_wait = 1.2
 			if escort_health <= 0:
 				retry_closing(game)
@@ -493,6 +499,9 @@ func tick_escort(game, dt: float) -> void:
 	if game.driving or not game.foes.is_empty() or escort_position.distance_to(game.p) > 100:
 		return
 	var destination: Vector2 = ESCORT_PATH[escort_index]
+	escort_direction = escort_position.direction_to(destination)
+	escort_moving = true
+	escort_stride += dt*14
 	escort_position = escort_position.move_toward(destination, 62.0 * dt)
 	if escort_position.distance_to(destination) < 1:
 		escort_index += 1
@@ -613,7 +622,7 @@ func paint_sites(game) -> void:
 	if active == "M05" and stage() >= Van.RECOVER and not van_in_use:
 		draw_van(game, van_position, 0, game.camera.round())
 	if active == "M06" and stage() >= Closing.MEET_SALMAH:
-		Town.person(game, escort_position, Color("#bd7687"), Vector2.DOWN, game.clock * 8 if stage() == Closing.ESCORT else 0)
+		NpcArt.paint(game,escort_position,game.camera.round(),NpcArt.Person.SALMAH,escort_direction,escort_stride,escort_moving and stage()==Closing.ESCORT)
 
 func draw_van(game, at: Vector2, angle: float, origin: Vector2) -> void:
 	Art.paint_car(game,at,origin,angle,2,float(van_integrity)*25 if van_in_use else 100.0)

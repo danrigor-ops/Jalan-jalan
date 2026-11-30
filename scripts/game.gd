@@ -1,5 +1,6 @@
 extends Node2D
 
+const NpcArt = preload("res://scripts/npc_art.gd")
 const CrimeArt = preload("res://scripts/crime_art.gd")
 const CrimeWorld = preload("res://scripts/crime_world.gd")
 const ComingHome = preload("res://scripts/coming_home.gd")
@@ -186,6 +187,8 @@ func _ready() -> void:
 	bind("cash_chase", [KEY_N])
 	load_checkpoint()
 	crime.setup(self)
+	crime.blood.load_settings()
+	front_menu.gore_enabled = crime.blood.enabled
 	chapter.registry.sync_legacy(self)
 	camera = camera_target()
 
@@ -216,6 +219,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if title_open and (event is InputEventMouseMotion or event is InputEventMouseButton):
 		if front_menu.point(event):
 			enter_game()
+		apply_menu_preferences()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_echo() or not event.is_pressed():
@@ -223,6 +227,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if title_open:
 		if front_menu.key(event):
 			enter_game()
+		apply_menu_preferences()
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
 		if crime.help_open:
@@ -240,6 +245,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			paused = not paused
 		return
 	if paused:
+		if event.is_action("hold_up"):
+			set_gore(not crime.blood.enabled)
 		return
 	if event.is_action("street_help") and dialog.is_empty():
 		crime.help_open = not crime.help_open
@@ -425,6 +432,8 @@ func drive_car(move: Vector2, dt: float) -> void:
 		if open_at(next, 13.0) and not life.blocks(car_p, next, true, fast_enough) and not crime.blocks(self, car_p, next):
 			if fast_enough and life.hit_walkers(car_p, next):
 				struck = true
+				for victim: Vector2 in life.impact_points:
+					crime.blood.emit_hit(self,victim,car_velocity.normalized(),true,1.4)
 				crime.report(self,3,"Pedestrian hit")
 			if fast_enough and hit_fighters_with_car(car_p, next):
 				struck = true
@@ -981,6 +990,8 @@ func attack() -> void:
 		effect = GameAudio.Effect.IMPACT
 		foe.hp -= damage
 		crime.flash(foe.pos,"HIT",GOLD)
+		if foe.hp > 0:
+			crime.blood.emit_hit(self,foe.pos,attack_direction)
 		if foe.hp <= 0:
 			crime.defeated(self,foe.pos)
 			foes.remove_at(index)
@@ -1071,6 +1082,7 @@ func take_hit(foe: Fighter) -> bool:
 	if driving or dodge_time > 0.0 or invulnerable_time > 0.0:
 		return false
 	health -= foe.damage
+	crime.blood.emit_hit(self,p,foe.pos.direction_to(p),health<=0)
 	game_audio.play_effect(GameAudio.Effect.IMPACT)
 	invulnerable_time = 0.64
 	hurt_time = 0.14
@@ -1277,9 +1289,7 @@ func _draw() -> void:
 		if chapter.modal() and dialog.is_empty():
 			chapter.draw_panel(self)
 		elif paused:
-			panel(Rect2(151, 95, 178, 74))
-			label(Vector2(170, 122), "PAUSED", 19, GOLD)
-			label(Vector2(171, 149), "ESC   Resume", 11)
+			draw_pause_panel()
 		return
 	var origin := camera.round()
 	draw_set_transform(-origin)
@@ -1294,6 +1304,7 @@ func _draw() -> void:
 			Terms.Outcome.CONTRACT:
 				berth_sign = "SLOT MEGAJAYA"
 		Port.paint(self, canteen_owned, canteen_till.level > 0, job == Job.PORT_STORY_DONE, berth_sign)
+	crime.blood.paint_stains(self)
 	chapter.paint_sites(self)
 	for foe in foes:
 		draw_attack_tell(foe)
@@ -1318,32 +1329,30 @@ func _draw() -> void:
 	elif ledger_open:
 		draw_ledger()
 	elif paused:
-		panel(Rect2(151, 95, 178, 74))
-		label(Vector2(170, 122), "PAUSED", 19, GOLD)
-		label(Vector2(171, 149), "ESC   Resume", 11)
+		draw_pause_panel()
 
 func draw_world_actors(origin: Vector2) -> void:
 	var actors: Array[Dictionary] = [
-		{"pos": SHOP + Vector2(-23, -5), "kind": "npc", "color": Color("#bf9d58")},
-		{"pos": MARKET + Vector2(21, 1), "kind": "npc", "color": Color("#bd7687")},
-		{"pos": Town.TAPE_SUPPLIER + Vector2(-12, 0), "kind": "npc", "color": Color("#7294a3")},
-		{"pos": Town.KASET + Vector2(-17, -1), "kind": "npc", "color": Color("#bd7f62")},
-		{"pos": Vector2(334, 149), "kind": "npc", "color": Color("#8476a4")},
-		{"pos": Vector2(578, 191), "kind": "npc", "color": Color("#ad7756")},
-		{"pos": Town.WORKSHOP + Vector2(19, 1), "kind": "npc", "color": Color("#779996")},
-		{"pos": Town.DEPOT + Vector2(-22, -1), "kind": "npc", "color": Color("#647fa4")}
+		{"pos": SHOP + Vector2(-23, -5), "kind": "npc", "person": NpcArt.Person.LIM},
+		{"pos": MARKET + Vector2(21, 1), "kind": "npc", "person": NpcArt.Person.SALMAH},
+		{"pos": Town.TAPE_SUPPLIER + Vector2(-12, 0), "kind": "npc", "person": NpcArt.Person.RAVI},
+		{"pos": Town.KASET + Vector2(-17, -1), "kind": "npc", "person": NpcArt.Person.DEVI},
+		{"pos": Vector2(334, 149), "kind": "npc", "person": 0, "pedestrian": true},
+		{"pos": Vector2(578, 191), "kind": "npc", "person": 7, "pedestrian": true},
+		{"pos": Town.WORKSHOP + Vector2(19, 1), "kind": "npc", "person": NpcArt.Person.CHAN},
+		{"pos": Town.DEPOT + Vector2(-22, -1), "kind": "npc", "person": NpcArt.Person.AZMAN}
 	]
 	if chapter.active == "M06" and chapter.stage() >= ComingHome.Closing.MEET_SALMAH:
 		actors.remove_at(1)
 	if district == District.PORT:
 		actors = [
-			{"pos": Port.COOP + Vector2(15, 0), "kind": "npc", "color": Color("#647fa4")},
-			{"pos": Port.WAREHOUSE + Vector2(16, -1), "kind": "npc", "color": Color("#7294a3")},
-			{"pos": Port.OFFICE + Vector2(18, -2), "kind": "npc", "color": Color("#a782a6")},
-			{"pos": Port.CANTEEN + Vector2(20, -1), "kind": "npc", "color": Color("#ad7756")}
+			{"pos": Port.COOP + Vector2(15, 0), "kind": "npc", "person": NpcArt.Person.AZMAN},
+			{"pos": Port.WAREHOUSE + Vector2(16, -1), "kind": "npc", "person": NpcArt.Person.RAVI},
+			{"pos": Port.OFFICE + Vector2(18, -2), "kind": "npc", "person": NpcArt.Person.ELAINE},
+			{"pos": Port.CANTEEN + Vector2(20, -1), "kind": "npc", "person": 1, "pedestrian": true}
 		]
 		if job == Job.PORT_STORY_DONE and not dock_brawl_active:
-			actors.append({"pos": Port.JABBAR - Vector2(7, 3), "kind": "npc", "color": Color("#956b9c")})
+			actors.append({"pos": Port.JABBAR - Vector2(7, 3), "kind": "npc", "person": NpcArt.Person.JABBAR})
 	for vehicle: Dictionary in current_life().traffic:
 		if district == District.TOWN or vehicle.pos.x < 911.0:
 			actors.append({"pos": vehicle.pos, "kind": "traffic", "vehicle": vehicle})
@@ -1376,20 +1385,18 @@ func draw_world_actors(origin: Vector2) -> void:
 				draw_set_transform(-origin)
 			"walker":
 				var walker: Dictionary = actor.walker
-				if walker.fallen > 0.0:
-					# Rotate the existing pixel sprite onto the ground.
-					draw_set_transform(point - origin, walker.direction.angle() + PI / 2.0)
-					Town.person(self, Vector2(0, 8), walker.color.darkened(0.15), Vector2.DOWN)
-					draw_set_transform(-origin)
-				else:
-					Town.person(self, point, walker.color, walker.direction, walker.stride)
+				NpcArt.paint(self,point,origin,int(walker.get("person",0)),walker.direction,walker.stride,true,true,walker.get("fear",0.0)>0,walker.fallen>0)
+
 			"player":
 				draw_ah_hock(point, origin)
 			"foe":
 				var foe: Fighter = actor.foe
 				var shirt: Color = CREAM if foe.hit_flash > 0.0 else foe.style.color
 				var animation := clock * 13.0 if foe.phase == Fighter.Phase.APPROACH else 0.0
-				Town.person(self, point, shirt, foe.direction, animation)
+				if dock_brawl_active and foe.kind == Fighter.Kind.HEAVY:
+					NpcArt.paint(self,point,origin,NpcArt.Person.JABBAR,foe.direction,animation,foe.phase==Fighter.Phase.APPROACH)
+				else:
+					Town.person(self, point, shirt, foe.direction, animation)
 				if foe.kind == Fighter.Kind.HEAVY:
 					for side in [-8, 5]:
 						draw_rect(Rect2(point + Vector2(side, -12), Vector2(3, 6)), shirt.darkened(0.22))
@@ -1398,7 +1405,7 @@ func draw_world_actors(origin: Vector2) -> void:
 				if foe.guard_flash > 0.0:
 					label(point - Vector2(15, 29), "GUARD", 8, GOLD)
 			"npc":
-				Town.person(self, point, actor.color, Vector2.DOWN)
+				NpcArt.paint(self,point,origin,actor.person,Vector2.DOWN,0,false,actor.get("pedestrian",false))
 
 func draw_ah_hock(point: Vector2, origin: Vector2) -> void:
 	if dodge_time > 0.0:
@@ -1730,3 +1737,19 @@ func panel(rect: Rect2) -> void:
 
 func label(at: Vector2, message: String, size: int, color: Color = CREAM) -> void:
 	draw_string(ThemeDB.fallback_font, at, message, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+func apply_menu_preferences() -> void:
+	if front_menu.preferences_changed:
+		front_menu.preferences_changed = false
+		set_gore(front_menu.gore_enabled)
+
+func set_gore(enabled: bool) -> void:
+	crime.blood.set_enabled(enabled)
+	front_menu.gore_enabled = enabled
+	queue_redraw()
+
+func draw_pause_panel() -> void:
+	panel(Rect2(137,87,206,99))
+	label(Vector2(154,114),"PAUSED",19,GOLD)
+	label(Vector2(154,139),"G   Gore: "+("ON" if crime.blood.enabled else "OFF"),12,MINT)
+	label(Vector2(154,169),"ESC   Resume",11)

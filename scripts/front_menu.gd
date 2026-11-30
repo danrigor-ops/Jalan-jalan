@@ -8,7 +8,7 @@ const INK := Color("#17262e")
 const PAPER := Color("#fff0cf")
 const GOLD := Color("#fac97d")
 const MINT := Color("#a1d5b5")
-const BUTTONS := [Rect2(32, 155, 156, 24), Rect2(32, 185, 156, 24), Rect2(32, 215, 156, 24)]
+const BUTTONS := [Rect2(32, 155, 156, 24), Rect2(32, 185, 156, 24), Rect2(32, 215, 156, 24), Rect2(310, 233, 156, 22)]
 const CONTROLS_BACK := Rect2(43, 215, 125, 25)
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
@@ -20,6 +20,8 @@ const KEY_ROWS := [
 var selected := 0
 var start_action := "opening"
 var controls := false
+var gore_enabled := true
+var preferences_changed := false
 
 func key(event: InputEventKey) -> bool:
 	if controls:
@@ -27,7 +29,7 @@ func key(event: InputEventKey) -> bool:
 			controls = false
 		return false
 	if event.is_action("north") or event.is_action("south"):
-		selected = posmod(selected + (-1 if event.is_action("north") else 1), 3)
+		selected = posmod(selected + (-1 if event.is_action("north") else 1), BUTTONS.size())
 	elif event.is_action("interact") or event.is_action("attack"):
 		return activate()
 	return false
@@ -47,6 +49,10 @@ func point(event: InputEvent) -> bool:
 	return false
 
 func activate() -> bool:
+	if selected == 3:
+		gore_enabled = not gore_enabled
+		preferences_changed = true
+		return false
 	if selected < 2:
 		start_action = "opening" if selected == 0 else "continue"
 		return true
@@ -67,6 +73,7 @@ func paint(canvas: Node2D, has_save: bool) -> void:
 	button(canvas, BUTTONS[0], "Cash chase", selected == 0)
 	button(canvas, BUTTONS[1], "Continue" if has_save else "Free roam", selected == 1)
 	button(canvas, BUTTONS[2], "Controls", selected == 2)
+	button(canvas, BUTTONS[3], "Gore: "+("ON" if gore_enabled else "OFF"),selected == 3)
 	type(canvas, Vector2(33, 247), "W / S  Select      Enter  Confirm", 9, PAPER)
 
 	if controls:

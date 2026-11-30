@@ -1,0 +1,76 @@
+[
+  {
+    "file": "assets/characters/story_npcs.png",
+    "columns": 8,
+    "rows": 4,
+    "cell": [
+      32,
+      32
+    ],
+    "foot": [
+      16,
+      29
+    ],
+    "scale": 0.12631578947368421,
+    "source_row_bands": [
+      [
+        34,
+        226
+      ],
+      [
+        254,
+        440
+      ],
+      [
+        465,
+        650
+      ],
+      [
+        675,
+        863
+      ]
+    ],
+    "sha12": "5dd96d9dc4b4"
+  },
+  {
+    "file": "assets/characters/pedestrians.png",
+    "columns": 8,
+    "rows": 6,
+    "cell": [
+      32,
+      32
+    ],
+    "foot": [
+      16,
+      29
+    ],
+    "scale": 0.13445378151260504,
+    "source_row_bands": [
+      [
+        22,
+        205
+      ],
+      [
+        226,
+        394
+      ],
+      [
+        407,
+        572
+      ],
+      [
+        587,
+        756
+      ],
+      [
+        772,
+        949
+      ],
+      [
+        982,
+        1065
+      ]
+    ],
+    "sha12": "feba7e32046b"
+  }
+]
