@@ -1,0 +1,84 @@
+[
+  {
+    "file": "kaset_97_source.png",
+    "label": "Kaset 97",
+    "source_dimensions": [
+      1548,
+      1016
+    ],
+    "intended_world_footprint": [
+      105,
+      69
+    ],
+    "facing": "south",
+    "entrance": "bottom centre",
+    "sign_panel": "blank for game text",
+    "sha12": "fe9a0d5f5270",
+    "status": "Integrated through normalized runtime texture; source retained"
+  },
+  {
+    "file": "bengkel_chan_source.png",
+    "label": "Bengkel Chan",
+    "source_dimensions": [
+      1465,
+      1073
+    ],
+    "intended_world_footprint": [
+      112,
+      82
+    ],
+    "facing": "south",
+    "entrance": "bottom centre",
+    "sign_panel": "blank for game text",
+    "sha12": "5439bd88704f",
+    "status": "Integrated through normalized runtime texture; source retained"
+  },
+  {
+    "file": "gerai_salmah_source.png",
+    "label": "Gerai Salmah",
+    "source_dimensions": [
+      1536,
+      1024
+    ],
+    "intended_world_footprint": [
+      115,
+      76
+    ],
+    "facing": "south",
+    "entrance": "bottom centre",
+    "sign_panel": "blank for game text",
+    "sha12": "daad833c6013",
+    "status": "Integrated through normalized runtime texture; source retained"
+  },
+  {
+    "file": "chop_shop_source.png",
+    "label": "Chop shop",
+    "source_dimensions": [
+      1544,
+      1019
+    ],
+    "intended_world_footprint": [
+      124,
+      82
+    ],
+    "facing": "south",
+    "entrance": "bottom centre",
+    "sign_panel": "blank for game text",
+    "sha12": "e34d4b811393",
+    "status": "Integrated through normalized runtime texture; source retained",
+    "runtime_world_footprint": [
+      112,
+      76
+    ],
+    "world_plot": [
+      679,
+      906,
+      112,
+      76
+    ],
+    "interaction_point": [
+      735,
+      1000
+    ]
+  }
+]

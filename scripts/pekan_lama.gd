@@ -28,6 +28,10 @@ const SOUTH_BLOCKS := [
 	Rect2(541, 903, 105, 79), Rect2(679, 906, 112, 76),
 	Rect2(192, 1151, 115, 69), Rect2(547, 1150, 113, 70), Rect2(701, 1154, 99, 66)
 ]
+# Existing south-east block becomes the salvage garage; roads stay connected.
+const CHOP_BLOCK: Rect2 = SOUTH_BLOCKS[5]
+const CHOP_POINT := Vector2(735,1000)
+const CHOP_DRIVEWAY := Rect2(714,986,116,40)
 const INK := Color("#242632")
 const LIGHT := Color("#ffe5ad")
 const BLOCKS := [
@@ -104,19 +108,10 @@ static func paint(canvas: Node2D, upgraded: bool, kaset_open: bool, kopitiam_lev
 		crate(canvas, point)
 	StreetArt.paint_props(canvas, upgraded, kopitiam_level)
 
+	StreetArt.paint_kaset_state(canvas,BLOCKS[4],kaset_open,kaset_level)
 	if kaset_open:
-		canvas.draw_rect(Rect2(733, 125, 22, 12), Color("#65465d"))
-		canvas.draw_rect(Rect2(735, 127, 18, 8), Color("#daa86b"))
-		for x in [708, 770]:
-			canvas.draw_rect(Rect2(x, 124, 11, 5), Color("#e1af75"))
 		for index in range(3):
-			crate(canvas, KASET + Vector2(20 + 6 * index, -7), Color("#a96b7e"))
-		canvas.draw_rect(Rect2(719, 146, 10, 3), Color("#e1af75"))
-
-	if kaset_level > 0:
-		canvas.draw_rect(Rect2(757, 105, 32, 11), Color("#5a415e"))
-		canvas.draw_rect(Rect2(757, 105, 32, 11), Color("#f39ca5"), false)
-		canvas.draw_string(ThemeDB.fallback_font, Vector2(762, 113), "KASET", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("#f5a6c2"))
+			crate(canvas,KASET+Vector2(20+6*index,-7),Color("#a96b7e"))
 	gate_sign(canvas, GATE, "PELABUHAN BESAR" if gate_open else "PORT ROAD CLOSED", false)
 
 static func paint_south(canvas: Node2D) -> void:
@@ -144,13 +139,15 @@ static func paint_south(canvas: Node2D) -> void:
 		for y in range(649, 1040, 24):
 			if y < 812 or y > 873:
 				canvas.draw_rect(Rect2(x, y, 1, 11), Color("#c9b576"))
+	StreetArt.pavement(canvas,CHOP_DRIVEWAY)
+	canvas.draw_rect(Rect2(CHOP_POINT-Vector2(19,9),Vector2(38,20)),Color("#e7cc86"),false,1)
 	var signs := ["PASAR MALAM", "GERAI MAKAN", "KEDAI JAHIT", "RUMAH KEDAI", "BENGKEL BASIKAL",
-		"KEDAI ROTI", "BALAI NELAYAN", "JUALAN IKAN", "STOR JETI"]
+		"CHOP SHOP", "BALAI NELAYAN", "JUALAN IKAN", "STOR JETI"]
 	var roofs := ["#a26354", "#817650", "#9e7361", "#745e71", "#617b73", "#ab804f", "#687b7c", "#547c71", "#99745f"]
 	for index in SOUTH_BLOCKS.size():
 		building(canvas, SOUTH_BLOCKS[index], Color(roofs[index]), signs[index])
 	for point: Vector2 in [Vector2(562, 693), Vector2(746, 702), Vector2(587, 776), Vector2(758, 776),
-			Vector2(42, 690), Vector2(45, 916), Vector2(784, 1025), Vector2(397, 1190), Vector2(900, 1180)]:
+			Vector2(42, 690), Vector2(45, 916), Vector2(790, 1040), Vector2(397, 1190), Vector2(900, 1180)]:
 		tree(canvas, point)
 	for x in [228, 408, 598, 751]:
 		canvas.draw_rect(Rect2(x, 1253, 29, 44), Color("#967654"))

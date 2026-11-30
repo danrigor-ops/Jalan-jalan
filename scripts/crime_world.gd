@@ -1,5 +1,6 @@
 extends RefCounted
 ## Arcade crime sandbox. All money, weapons and consequences remain game fiction.
+const Town = preload("res://scripts/pekan_lama.gd")
 const PixelBlood = preload("res://scripts/pixel_blood.gd")
 const Art = preload("res://scripts/crime_art.gd")
 const Opening = preload("res://scripts/crime_opening.gd")
@@ -7,7 +8,7 @@ const Fighter = preload("res://scripts/fighter.gd")
 const CELL := 8
 const WORKSHOP := Vector2(874,152)
 const DEALER := Vector2(400,420)
-const CHOP := Vector2(859,884)
+const CHOP = Town.CHOP_POINT
 const SMUGGLE := Vector2(408,1232)
 const DROP := Vector2(599,386)
 const TURF := Vector2(562,650)
@@ -784,7 +785,7 @@ func paint_hud(game) -> void:
 			"F take cars / SHIFT handbrake / SPACE attack / Q weapon",
 			"Left mouse aim + fire / Hold G rob / M map / ESC pause",
 			"B arms dealer: alley west of the main crossroads",
-			"E chop shop: east road, below gardens",
+			"E chop shop: southeast garage, above the jetty road",
 			"E contraband: fishing jetty, then market",
 			"G rival crew: west edge of gardens (562,650)",
 			"E Chan: repair nearby car RM45 / E Lim: heal or hide",

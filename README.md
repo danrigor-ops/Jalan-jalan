@@ -58,7 +58,7 @@ the port road and joins the old campaign at the awning purchase.
   a bat for RM70, then a pistol with 12 rounds for RM220, then 12 rounds for
   RM35. Q switches weapons. Bullets stop at buildings. Street crates break
   and drop cash; defeated opponents drop cash too.
-- Deliver stolen vehicles to the chop shop below the gardens for RM90–150,
+- Deliver stolen vehicles to the southeast chop shop above the jetty road for RM90–150,
   after losing police. Chan repairs and resprays nearby cars for RM45. A
   respray does not end an active police search.
 - Take contraband from the fishing jetty to the market in 65 seconds for
@@ -207,3 +207,14 @@ Older saves retain their businesses, balances and existing story progress.
 The three added missions appear on the board. If you already reached the
 port story, you can return to these jobs without replaying your earlier
 purchases. If you reload inside a small office, Ah Hock returns to its entrance.
+
+## Building pack 01
+
+Kaset 97, Bengkel Chan and Gerai Salmah now use the generated building sprites
+at their existing footprints and entrances. The chop shop occupies an existing
+southeast block above the jetty road, with a marked drop-off bay and a clear
+vehicle approach from the east road. M shows its updated marker.
+
+Open `scenes/building_gallery.tscn` and press F6 to preview the buildings at
+world scale, including the cassette shop's business upgrade. See
+[building integration notes](docs/BUILDING_PACK_01.md).

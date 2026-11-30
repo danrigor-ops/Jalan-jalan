@@ -1,0 +1,70 @@
+[
+  {
+    "file": "assets/environment/kaset_97.png",
+    "size": [
+      105,
+      69
+    ],
+    "source": "kaset_97_source.png",
+    "source_crop": [
+      28,
+      14,
+      1521,
+      974
+    ],
+    "facing": "south",
+    "entrance_x": 52.5,
+    "sha12": "e3537a1bb659"
+  },
+  {
+    "file": "assets/environment/bengkel_chan.png",
+    "size": [
+      112,
+      82
+    ],
+    "source": "bengkel_chan_source.png",
+    "source_crop": [
+      14,
+      29,
+      1452,
+      1044
+    ],
+    "facing": "south",
+    "entrance_x": 56.0,
+    "sha12": "9901aadec4d9"
+  },
+  {
+    "file": "assets/environment/gerai_salmah.png",
+    "size": [
+      115,
+      76
+    ],
+    "source": "gerai_salmah_source.png",
+    "source_crop": [
+      33,
+      108,
+      1503,
+      985
+    ],
+    "facing": "south",
+    "entrance_x": 57.5,
+    "sha12": "c4493b57a1c3"
+  },
+  {
+    "file": "assets/environment/chop_shop.png",
+    "size": [
+      112,
+      76
+    ],
+    "source": "chop_shop_source.png",
+    "source_crop": [
+      9,
+      60,
+      1535,
+      996
+    ],
+    "facing": "south",
+    "entrance_x": 56.0,
+    "sha12": "74291c79160d"
+  }
+]
