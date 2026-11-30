@@ -190,6 +190,7 @@ func _ready() -> void:
 	bind("street_help", [KEY_H])
 	bind("cash_chase", [KEY_N])
 	bind("minimap", [KEY_V])
+	bind("recover_car", [KEY_T])
 	load_checkpoint()
 	crime.setup(self)
 	crime.blood.load_settings()
@@ -295,7 +296,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.is_action("interact"):
 			dialog.pop_front()
 		return
-	if event.is_action("weapon"):
+	if event.is_action("recover_car"):
+		crime.recover_wreck(self)
+	elif event.is_action("weapon"):
 		crime.cycle_weapon(self)
 	elif event.is_action("hold_up"):
 		crime.hold_up(self)

@@ -2,7 +2,7 @@ extends RefCounted
 ## Short, replayable cold open. Legacy campaign milestones remain stable.
 const Fighter = preload("res://scripts/fighter.gd")
 enum Stage { READY, FIGHT, CHASE, BAG, ESCAPE, RETURN, DONE }
-const ROUTE := [Vector2(410,220), Vector2(480,220), Vector2(480,601), Vector2(855,601), Vector2(855,842), Vector2(480,842), Vector2(480,601), Vector2(113,601), Vector2(113,220)]
+const ROUTE := [Vector2(410,220), Vector2(480,220), Vector2(480,601), Vector2(855,601), Vector2(855,842), Vector2(480,842), Vector2(113,842), Vector2(113,601), Vector2(480,601), Vector2(480,220)]
 var stage := Stage.READY
 var done := false
 var van := Vector2(350,220)
@@ -60,13 +60,7 @@ func tick(game, dt: float) -> void:
 		if chase_left <= 0.0:
 			fail(game, "Driver escaped. N at Lim's to retry the cash chase.")
 			return
-		var target: Vector2 = ROUTE[waypoint]
-		var next := van.move_toward(target, 128.0 * dt)
-		if not next.is_equal_approx(van):
-			angle = van.angle_to_point(next)
-		van = next
-		if van.distance_to(target) < 3.0:
-			waypoint = (waypoint + 1) % ROUTE.size()
+		drive_route(game,dt)
 		if game.driving and game.p.distance_to(van) < 36.0 and game.car_velocity.length() > 85.0:
 			strike_van(game, 1)
 			game.car_velocity *= 0.58
@@ -74,6 +68,23 @@ func tick(game, dt: float) -> void:
 	elif stage == Stage.ESCAPE and game.crime.heat == 0 and game.crime.report_left <= 0.0:
 		stage = Stage.RETURN
 		game.show_notice("Police lost you. Return Lim's money. E at the kopitiam.")
+
+func drive_route(game, dt: float) -> void:
+	# Spend movement along road segments, checking the whole swept path. Small
+	# steps also prevent wall tunnelling on a slow frame or at a route corner.
+	var remaining := 128.0 * maxf(0,dt)
+	while remaining > 0.001:
+		var target: Vector2 = ROUTE[waypoint]
+		var distance := van.distance_to(target)
+		if distance < 0.001:
+			waypoint = (waypoint+1)%ROUTE.size()
+			continue
+		var step := minf(4.0,minf(distance,remaining))
+		var next := van.move_toward(target,step)
+		if not game.Town.open_at(next,16.0): return
+		angle = van.angle_to_point(next)
+		van = next
+		remaining -= step
 
 func interact(game) -> bool:
 	if not running():

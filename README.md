@@ -28,6 +28,7 @@ controls below.
 | WASD or arrow keys | Walk or steer |
 | E or Enter | Interact, advance dialogue, or cross between districts at a road sign |
 | F | Enter, steal or exit a nearby vehicle |
+| T | Call Chan to repair a nearby wreck for RM45 (free during the introduction) |
 | Hold Space / left mouse | Attack with the selected weapon; mouse aims |
 | Shift | Dodge on foot / handbrake while driving |
 | R | Collect takings at the business you are visiting |
@@ -53,7 +54,10 @@ the port road and joins the old campaign at the awning purchase.
 - Eight era vehicle classes have different top speeds: Saga, Satria, panel van,
   Iswara, Wira, Perdana, Kancil and pickup. Theft includes parked
   vehicles and moving traffic. Cars take collision damage, slow down when
-  badly damaged, and stop when wrecked. Shift brakes sharply for turns.
+  badly damaged, and stop when wrecked. Press T in or beside a wreck for
+  Chan's roadside engine repair (RM45; free during the introduction). The same
+  car stays in place and becomes driveable again; police and its hot status
+  remain. Shift brakes sharply for turns.
 - Hold G at the grocery, pharmacy or market cashbox for three seconds to
   take RM85. Cashboxes refill after 120 seconds. A passerby can be mugged
   once per session for RM10. Witnesses flee and report crimes.

@@ -12,6 +12,8 @@ static func fit(text: String, width: float, size: int) -> String:
 static func blocked(game) -> bool:
 	return game.paused or game.map_open or game.ledger_open or game.trade_decision_open or game.chapter.modal() or game.crime.help_open
 static func hint(game) -> String:
+	var recovery: String = game.crime.recovery_prompt(game)
+	if not recovery.is_empty(): return recovery
 	if game.intro.running(): return game.intro.hint(game)
 	if game.crime.busted_time>0: return "Move away / Shift dodge"
 	if game.notice_time>0: return game.notice

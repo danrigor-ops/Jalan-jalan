@@ -157,7 +157,7 @@ func toggle_vehicle(game) -> bool:
 	if found < 0:
 		return false
 	if fleet[found].hp <= 0.0:
-		game.show_notice("Wrecked. E at Chan's workshop repairs nearby vehicles.")
+		game.show_notice("Wrecked. T calls Chan for roadside repair / RM45.")
 		return true
 	active_car = found
 	game.car_p = fleet[found].pos
@@ -187,7 +187,38 @@ func damage_car(game, amount: float) -> void:
 	dirty = true
 	if vehicle.hp <= 0:
 		game.car_velocity = Vector2.ZERO
-		game.show_notice("Engine wrecked! F get out / find another car")
+		game.show_notice("Engine wrecked! T roadside repair / F get out")
+
+func nearby_wreck(game) -> int:
+	if not game.chapter.room.is_empty() or game.chapter.van_in_use: return -1
+	var found := -1
+	var distance := 38.0
+	for i in fleet.size():
+		if fleet[i].district != game.district or fleet[i].hp > 0: continue
+		var gap: float = game.p.distance_to(fleet[i].pos)
+		if gap < distance:
+			found = i
+			distance = gap
+	return found
+
+func recovery_prompt(game) -> String:
+	if nearby_wreck(game)<0: return ""
+	return "T Chan: free tutorial repair" if game.intro.running() else "T Chan: roadside repair RM45"
+
+func recover_wreck(game) -> void:
+	sync_car(game)
+	var found := nearby_wreck(game)
+	if found<0:
+		game.show_notice("Stand beside a wreck and press T for roadside repair.")
+		return
+	var free_lesson: bool = game.intro.running()
+	if not free_lesson and not game.spend(45): return
+	# Repair the existing fleet entry in place; ownership, model, location and
+	# police status survive. Do not secretly respray or create a replacement car.
+	fleet[found].hp = 100.0
+	if found==active_car: game.car_velocity = Vector2.ZERO
+	game.show_notice("CHAN: Engine repaired. F to drive." if free_lesson else "CHAN: Roadside repair / RM45. F to drive.")
+	game.save_checkpoint()
 
 func cycle_weapon(game) -> void:
 	for i in 3:
@@ -779,7 +810,7 @@ func paint_hud(game) -> void:
 			"E chop shop: southeast garage, above the jetty road",
 			"E contraband: fishing jetty, then market",
 			"G rival crew: west edge of gardens (562,650)",
-			"E Chan: repair nearby car RM45 / E Lim: heal or hide",
+			"T beside wreck: roadside repair RM45 / E Chan: repair & respray",
 			"Police: break sight, stay unseen 18s or hide after 5s",
 			"N at Lim: replay cash chase / H close guide"
 		]

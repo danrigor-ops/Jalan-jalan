@@ -12,7 +12,7 @@ const BUTTONS := [Rect2(32, 155, 156, 24), Rect2(32, 185, 156, 24), Rect2(32, 21
 const CONTROLS_BACK := Rect2(43, 215, 125, 25)
 const KEY_ROWS := [
 	["WASD / ARROWS", "Walk or steer"], ["E / ENTER", "Talk, interact, or cross a district"],
-	["F", "Enter or exit the Saga"], ["SPACE / SHIFT", "Attack / dodge or handbrake"],
+	["F / T", "Enter or exit car / roadside repair"], ["SPACE / SHIFT", "Attack / dodge or handbrake"],
 	["Q / G / B", "Weapon / hold-up / buy arms"], ["M / V / J", "Map / optional minimap / jobs"],
 	["H / N / ESC", "Street guide / cash chase / pause"]
 ]

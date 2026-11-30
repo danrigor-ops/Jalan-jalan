@@ -74,3 +74,23 @@ readability; no rendered gameplay capture was available in this environment.
 This is the first crime gameplay prototype. Police response uses arcade ramming
 and on-foot pursuit; neutral patrol schedules, a full arsenal, large heists,
 and a citywide faction campaign are future work.
+
+## Vehicle recovery and getaway collision fix
+
+Press T in or beside a wreck (within 38 world pixels) to call Chan for roadside
+engine repair. It costs RM45 in the sandbox and is free throughout the guided
+introduction. It repairs the existing fleet entry, saves its condition, and
+works in both districts. It preserves the car's position, model, ownership, hot
+status and wanted level. No charge occurs without an eligible wreck or enough
+cash. E at Chan's workshop retains the existing repair and respray service.
+
+The red getaway car now loops through connected main, cross, east, west and
+lower roads. The old westward return segment crossed a building. Movement is
+checked in steps no longer than four pixels with a vehicle collision radius of
+16 pixels, including across long frames and route corners. A blocked segment
+stops at the obstacle instead of passing through it.
+
+`tests/vehicle_recovery_test.gd` covers several complete laps, every waypoint,
+forced wall obstruction, long frames, real T input, cost and no-charge cases,
+continued driving, persistence, hot/wanted preservation, tutorial recovery,
+selection beside another healthy car and recovery in the port.
